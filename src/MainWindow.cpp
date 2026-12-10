@@ -290,6 +290,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         tr("Убрать отображение найденных дефектов"), [this] { view_->clearDiagnostics(); });
 
     auto *sphereMenu = menuBar()->addMenu(tr("&Сфера 360°"));
+    addMenuAction(sphereMenu, tr("Преобразование проекции"),
+        tr("Цилиндрическая или псевдосферическая в сферическую"), [this] { if (!aiWatcher_) view_->convertProjection(); });
     addMenuAction(sphereMenu, tr("Раскрытие и сжатие полюса"),
         tr("Раскрыть или сжать зенит или надир"), [this] {
             if (!aiWatcher_) view_->stretchPoleTexture(true);
