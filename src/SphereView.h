@@ -47,7 +47,7 @@ public:
     void diagnosePanorama();
     void autoLevelHorizon();
     void manualLevelHorizon();
-    void stretchPoleTexture();
+    void stretchPoleTexture(bool cylindrical = false);
     void localColorCorrection();
     void colorGrading();
     void panoramaAutoCorrection();
@@ -126,6 +126,8 @@ private:
     GLsizei indexCount_ = 0;
     bool poleStretchPreview_=false;
     float poleStretch_=0;
+    bool poleCylinder_=false;
+    float poleCylinderExtent_=0.5f;
     bool levelPreview_=false;
     bool levelDragging_=false;
     QVector3D levelAnchor_;
