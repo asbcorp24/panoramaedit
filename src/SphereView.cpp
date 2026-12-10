@@ -1562,7 +1562,8 @@ void SphereView::manualLevelHorizon(){
 
 void SphereView::stretchPoleTexture(bool cylindrical){
     if(!hasImage()||levelPreview_||poleStretchPreview_)return;
-    setMode(Mode::Navigate);showHorizon();
+    setMode(Mode::Navigate);
+    if(cylindrical)showZenith();else showHorizon();
     const QImage original=composite_;
     const quint64 doc=documentId_,rev=revision_;
     auto *dialog=new QDialog(this);
@@ -1571,7 +1572,9 @@ void SphereView::stretchPoleTexture(bool cylindrical){
     auto *layout=new QFormLayout(dialog);
     auto *slider=new QSlider(Qt::Horizontal,dialog);
     slider->setRange(cylindrical?-100:-900,cylindrical?100:900);slider->setValue(0);
-    layout->addRow(cylindrical?tr("Надир − / зенит + (%)"):tr("К надиру / к зениту"),slider);
+    auto *pole=new QComboBox(dialog);pole->addItems({tr("Зенит (верх)"),tr("Надир (низ)")});
+    if(cylindrical){slider->setRange(0,100);layout->addRow(tr("Полюс"),pole);}else pole->hide();
+    layout->addRow(cylindrical?tr("Раскрытие (%)"):tr("К надиру / к зениту"),slider);
     auto *extent=new QSpinBox(dialog);extent->setRange(10,90);extent->setValue(90);extent->setSuffix(QStringLiteral("°"));
     if(cylindrical)layout->addRow(tr("Высота области от полюса"),extent);else extent->hide();
     auto *label=new QLabel(tr("0°"),dialog);layout->addRow(label);
@@ -1579,7 +1582,13 @@ void SphereView::stretchPoleTexture(bool cylindrical){
     poleStretch_=0;poleCylinder_=cylindrical;poleCylinderExtent_=0.5f;poleStretchPreview_=true;update();
     connect(extent,&QSpinBox::valueChanged,dialog,[this](int value){poleCylinderExtent_=value/180.f;update();});
     connect(slider,&QSlider::valueChanged,dialog,[=,this](int value){
-        poleStretch_=cylindrical?value/100.f:value/1800.f;label->setText(cylindrical?QString::number(value)+QStringLiteral("%"):QString::number(value/10.0,'f',1)+QStringLiteral("°"));update();
+        poleStretch_=cylindrical?(pole->currentIndex()==0?1.f:-1.f)*value/100.f:value/1800.f;label->setText(cylindrical?QString::number(value)+QStringLiteral("%"):QString::number(value/10.0,'f',1)+QStringLiteral("°"));update();
+    });
+    connect(pole,&QComboBox::currentIndexChanged,dialog,[=,this](int index){
+        if(!cylindrical)return;
+        poleStretch_=(index==0?1.f:-1.f)*slider->value()/100.f;
+        if(index==0)showZenith();else showNadir();
+        update();
     });
     connect(buttons,&QDialogButtonBox::accepted,dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
