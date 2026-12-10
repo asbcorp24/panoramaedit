@@ -48,6 +48,7 @@ public:
     void autoLevelHorizon();
     void manualLevelHorizon();
     void stretchPoleTexture(bool cylindrical = false);
+    void convertProjection();
     void localColorCorrection();
     void colorGrading();
     void panoramaAutoCorrection();
@@ -128,6 +129,9 @@ private:
     float poleStretch_=0;
     bool poleCylinder_=false;
     bool poleOpening_=true;
+    bool projectionPreview_=false, projectionFill_=false;
+    int projectionType_=0;
+    float projectionTop_=60.f, projectionBottom_=60.f, projectionHorizon_=0.5f, projectionCurve_=1.f;
     float poleCylinderExtent_=0.5f;
     bool levelPreview_=false;
     bool levelDragging_=false;
