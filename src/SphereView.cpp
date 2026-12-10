@@ -263,6 +263,9 @@ uniform float uPanoramaCorrectionValues[28];
 uniform float uGrade[17];
 uniform bool uLevelPreview;
 uniform bool uPoleStretchPreview;
+uniform bool uProjectionPreview, uProjectionFill;
+uniform int uProjectionType;
+uniform vec4 uProjectionParams;
 uniform float uPoleStretch;
 uniform bool uPoleCylinder;
 uniform bool uPoleOpening;
@@ -298,6 +301,15 @@ void main() {
     // OpenGL treats the first row of QImage as the bottom texture row (v=0).
     float v = 0.5 - asin(clamp(sampleD.y, -1.0, 1.0)) / PI;
     if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=t+(uPoleOpening?-0.98:2.0)*abs(uPoleStretch)*t*(1.0-t)*(1.0-t);v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
+    if(uProjectionPreview){
+        float lat=(0.5-v)*180.0;
+        float limit=lat>=0.0?uProjectionParams.x:uProjectionParams.y;
+        if(abs(lat)>limit && !uProjectionFill){fragColor=vec4(0.12,0.12,0.12,1);return;}
+        float a=min(abs(lat),limit);
+        float t=uProjectionType==0?tan(a*PI/180.0)/tan(limit*PI/180.0):a/limit;
+        if(uProjectionType==2)t=pow(t,uProjectionParams.w);
+        v=lat>=0.0?uProjectionParams.z*(1.0-t):uProjectionParams.z+(1.0-uProjectionParams.z)*t;
+    }
     fragColor = texture(uPanorama, vec2(u, v));
     if(uGradient){
         float angle=acos(clamp(dot(normalize(d),normalize(uGradientCenter)),-1.0,1.0))/PI;
@@ -518,6 +530,10 @@ void SphereView::paintGL() {
     shader_->setUniformValue("uGradingMasked",gradingMasked_);
     shader_->setUniformValueArray("uGrade",grading_,17,1);
     shader_->setUniformValue("uLevelPreview",levelPreview_);
+    shader_->setUniformValue("uProjectionPreview",projectionPreview_);
+    shader_->setUniformValue("uProjectionFill",projectionFill_);
+    shader_->setUniformValue("uProjectionType",projectionType_);
+    shader_->setUniformValue("uProjectionParams",QVector4D(projectionTop_,projectionBottom_,projectionHorizon_,projectionCurve_));
     shader_->setUniformValue("uPoleStretchPreview",poleStretchPreview_);
     shader_->setUniformValue("uPoleStretch",poleStretch_);
     shader_->setUniformValue("uPoleCylinder",poleCylinder_);
@@ -1685,6 +1701,69 @@ void main(){
         update();
     });
     dialog->show();
+}
+
+void SphereView::convertProjection(){
+    if(!hasImage()||projectionPreview_||levelPreview_||poleStretchPreview_||gradingPreview_)return;
+    setMode(Mode::Navigate);showHorizon();
+    const QImage original=composite_;
+    const quint64 doc=documentId_,rev=revision_;
+    QDialog dialog(this);dialog.setWindowTitle(tr("Преобразование проекции в сферическую"));
+    auto *layout=new QFormLayout(&dialog);
+    auto *type=new QComboBox(&dialog);
+    type->addItems({tr("Цилиндрическая (тангенс)"),tr("Сферическая (линейная)"),tr("Псевдосферическая (степенная)")});
+    layout->addRow(tr("Исходная проекция"),type);
+    auto *top=new QSpinBox(&dialog);auto *bottom=new QSpinBox(&dialog);
+    for(auto *spin:{top,bottom}){spin->setRange(5,89);spin->setValue(60);spin->setSuffix(QStringLiteral("°"));}
+    layout->addRow(tr("Угол выше горизонта"),top);layout->addRow(tr("Угол ниже горизонта"),bottom);
+    auto *horizon=new QSpinBox(&dialog);horizon->setRange(1,99);horizon->setValue(60);horizon->setSuffix(QStringLiteral("%"));
+    layout->addRow(tr("Горизонт исходника от верха"),horizon);
+    auto *curve=new QDoubleSpinBox(&dialog);curve->setRange(0.2,5.0);curve->setSingleStep(0.1);curve->setValue(1.0);
+    layout->addRow(tr("Кривая псевдосферы"),curve);
+    auto *fill=new QCheckBox(tr("Заполнять отсутствующие полюса краевыми пикселями"),&dialog);layout->addRow(fill);
+    auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,&dialog);layout->addRow(buttons);
+    auto sync=[&](){
+        projectionType_=type->currentIndex();
+        top->setMaximum(projectionType_==0?89:90);bottom->setMaximum(projectionType_==0?89:90);
+        projectionTop_=top->value();projectionBottom_=bottom->value();
+        projectionHorizon_=horizon->value()/100.f;projectionCurve_=float(curve->value());
+        projectionFill_=fill->isChecked();curve->setEnabled(projectionType_==2);update();
+    };
+    connect(type,&QComboBox::currentIndexChanged,&dialog,[&](int){sync();});
+    for(auto *spin:{top,bottom,horizon})connect(spin,&QSpinBox::valueChanged,&dialog,[&](int){sync();});
+    connect(curve,&QDoubleSpinBox::valueChanged,&dialog,[&](double){sync();});
+    connect(fill,&QCheckBox::toggled,&dialog,[&](bool){sync();});
+    connect(buttons,&QDialogButtonBox::accepted,&dialog,&QDialog::accept);
+    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
+    projectionPreview_=true;sync();
+    const int decision=dialog.exec();projectionPreview_=false;
+    if(decision==QDialog::Accepted&&doc==documentId_&&rev==revision_){
+        QImage result(original.size(),QImage::Format_RGBA8888);
+        if(!result.isNull()){
+            result.fill(QColor(31,31,31));
+            const int w=result.width(),h=result.height();
+            for(int y=0;y<h;++y){
+                const double lat=(0.5-(y+0.5)/h)*180.0;
+                const double limit=lat>=0?projectionTop_:projectionBottom_;
+                if(std::abs(lat)>limit&&!projectionFill_)continue;
+                const double a=std::min(std::abs(lat),limit);
+                double t=projectionType_==0?std::tan(a*PI/180.0)/std::tan(limit*PI/180.0):a/limit;
+                if(projectionType_==2)t=std::pow(t,projectionCurve_);
+                const double v=lat>=0?projectionHorizon_*(1-t):projectionHorizon_+(1-projectionHorizon_)*t;
+                const double sy=std::clamp(v*h-0.5,0.0,double(h-1));
+                const int y0=int(sy),y1=std::min(h-1,y0+1);
+                const double f=sy-y0;
+                const uchar *a0=original.constScanLine(y0),*a1=original.constScanLine(y1);
+                uchar *dst=result.scanLine(y);
+                for(int x=0;x<w*4;++x)dst[x]=uchar(std::lround(a0[x]*(1-f)+a1[x]*f));
+            }
+            pushUndo();editLayer_=result;composite_=result;fullTextureDirty_=true;
+            revision_=nextRevision_++;setModified(revision_!=savedRevision_);
+            clearAiSelection();clearDiagnostics();
+            emit statusMessage(tr("Преобразование проекции завершено"));
+        }
+    }
+    update();
 }
 
 void SphereView::colorGrading(){
