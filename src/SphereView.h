@@ -127,6 +127,7 @@ private:
     bool poleStretchPreview_=false;
     float poleStretch_=0;
     bool poleCylinder_=false;
+    bool poleOpening_=true;
     float poleCylinderExtent_=0.5f;
     bool levelPreview_=false;
     bool levelDragging_=false;
