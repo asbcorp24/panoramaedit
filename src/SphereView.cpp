@@ -296,7 +296,7 @@ void main() {
     float u = 0.5 + atan(sampleD.x, -sampleD.z) / (2.0 * PI);
     // OpenGL treats the first row of QImage as the bottom texture row (v=0).
     float v = 0.5 - asin(clamp(sampleD.y, -1.0, 1.0)) / PI;
-    if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=t+0.5*abs(uPoleStretch)*(1.0-t)*(1.0-t);v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
+    if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=t*t/(1.0+abs(uPoleStretch)*(1.0-t));q=mix(t,q,abs(uPoleStretch));v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
     fragColor = texture(uPanorama, vec2(u, v));
     if(uGradient){
         float angle=acos(clamp(dot(normalize(d),normalize(uGradientCenter)),-1.0,1.0))/PI;
@@ -1568,13 +1568,13 @@ void SphereView::stretchPoleTexture(bool cylindrical){
     const quint64 doc=documentId_,rev=revision_;
     auto *dialog=new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(cylindrical?tr("Цилиндрическое раскрытие полюса"):tr("Натяжение текстуры от полюса"));
+    dialog->setWindowTitle(cylindrical?tr("Сжатие полюса"):tr("Натяжение текстуры от полюса"));
     auto *layout=new QFormLayout(dialog);
     auto *slider=new QSlider(Qt::Horizontal,dialog);
     slider->setRange(cylindrical?-100:-900,cylindrical?100:900);slider->setValue(0);
     auto *pole=new QComboBox(dialog);pole->addItems({tr("Зенит (верх)"),tr("Надир (низ)")});
     if(cylindrical){slider->setRange(0,100);layout->addRow(tr("Полюс"),pole);}else pole->hide();
-    layout->addRow(cylindrical?tr("Раскрытие (%)"):tr("К надиру / к зениту"),slider);
+    layout->addRow(cylindrical?tr("Сжатие (%)"):tr("К надиру / к зениту"),slider);
     auto *extent=new QSpinBox(dialog);extent->setRange(10,90);extent->setValue(90);extent->setSuffix(QStringLiteral("°"));
     if(cylindrical)layout->addRow(tr("Высота области от полюса"),extent);else extent->hide();
     auto *label=new QLabel(tr("0°"),dialog);layout->addRow(label);
@@ -1618,7 +1618,7 @@ float polarMap(float v,float shift,float extent){
     float d=shift>=0.0?v:1.0-v;
     if(d>=extent)return v;
     float t=d/extent;
-    float q=t+0.5*abs(shift)* (1.0-t)*(1.0-t);
+    float q=mix(t,t*t/(1.0+abs(shift)*(1.0-t)),abs(shift));
     return shift>=0.0?q*extent:1.0-q*extent;
 }
 void main(){
@@ -1660,7 +1660,7 @@ void main(){
                     result.fill(QColor(30,30,30));
                     for(int y=0;y<result.height();++y){
                         float v=(y+0.5f)/result.height();
-                        if(cylindrical){float d=shift>=0?v:1-v;if(d<cap){float t=d/cap;float q=t+0.5f*std::abs(shift)*(1-t)*(1-t);v=shift>=0?q*cap:1-q*cap;}}else v+=shift;
+                        if(cylindrical){float d=shift>=0?v:1-v;if(d<cap){float t=d/cap;float a=std::abs(shift);float q=(1-a)*t+a*t*t/(1+a*(1-t));v=shift>=0?q*cap:1-q*cap;}}else v+=shift;
                         if(v<0||v>1)continue;
                         for(int x=0;x<result.width();++x){
                             float lon=((x+0.5f)/result.width()*2-1)*PI;
