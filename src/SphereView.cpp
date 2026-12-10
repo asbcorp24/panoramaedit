@@ -265,6 +265,7 @@ uniform bool uLevelPreview;
 uniform bool uPoleStretchPreview;
 uniform float uPoleStretch;
 uniform bool uPoleCylinder;
+uniform bool uPoleOpening;
 uniform float uPoleCylinderExtent;
 uniform vec4 uLevelRotation;
 uniform float uColorValues[6];
@@ -296,7 +297,7 @@ void main() {
     float u = 0.5 + atan(sampleD.x, -sampleD.z) / (2.0 * PI);
     // OpenGL treats the first row of QImage as the bottom texture row (v=0).
     float v = 0.5 - asin(clamp(sampleD.y, -1.0, 1.0)) / PI;
-    if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=t+2.0*abs(uPoleStretch)*t*(1.0-t)*(1.0-t);v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
+    if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=uPoleOpening?t+0.5*abs(uPoleStretch)*(1.0-t)*(1.0-t):t+2.0*abs(uPoleStretch)*t*(1.0-t)*(1.0-t);v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
     fragColor = texture(uPanorama, vec2(u, v));
     if(uGradient){
         float angle=acos(clamp(dot(normalize(d),normalize(uGradientCenter)),-1.0,1.0))/PI;
@@ -520,6 +521,7 @@ void SphereView::paintGL() {
     shader_->setUniformValue("uPoleStretchPreview",poleStretchPreview_);
     shader_->setUniformValue("uPoleStretch",poleStretch_);
     shader_->setUniformValue("uPoleCylinder",poleCylinder_);
+    shader_->setUniformValue("uPoleOpening",poleOpening_);
     shader_->setUniformValue("uPoleCylinderExtent",poleCylinderExtent_);
     shader_->setUniformValue("uLevelRotation",QVector4D(levelRotation_.x(),levelRotation_.y(),levelRotation_.z(),levelRotation_.scalar()));
     shader_->setUniformValueArray("uColorValues",colorValues_,6,1);
@@ -1568,18 +1570,21 @@ void SphereView::stretchPoleTexture(bool cylindrical){
     const quint64 doc=documentId_,rev=revision_;
     auto *dialog=new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setWindowTitle(cylindrical?tr("Сжатие полюса"):tr("Натяжение текстуры от полюса"));
+    dialog->setWindowTitle(cylindrical?tr("Раскрытие и сжатие полюса"):tr("Натяжение текстуры от полюса"));
     auto *layout=new QFormLayout(dialog);
     auto *slider=new QSlider(Qt::Horizontal,dialog);
     slider->setRange(cylindrical?-100:-900,cylindrical?100:900);slider->setValue(0);
     auto *pole=new QComboBox(dialog);pole->addItems({tr("Зенит (верх)"),tr("Надир (низ)")});
     if(cylindrical){slider->setRange(0,100);layout->addRow(tr("Полюс"),pole);}else pole->hide();
-    layout->addRow(cylindrical?tr("Сжатие (%)"):tr("К надиру / к зениту"),slider);
+    auto *operation=new QComboBox(dialog);operation->addItems({tr("Раскрытие"),tr("Сжатие")});
+    if(cylindrical)layout->addRow(tr("Режим"),operation);else operation->hide();
+    layout->addRow(cylindrical?tr("Сила (%)"):tr("К надиру / к зениту"),slider);
     auto *extent=new QSpinBox(dialog);extent->setRange(10,90);extent->setValue(90);extent->setSuffix(QStringLiteral("°"));
     if(cylindrical)layout->addRow(tr("Высота области от полюса"),extent);else extent->hide();
     auto *label=new QLabel(tr("0°"),dialog);layout->addRow(label);
     auto *buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel,dialog);layout->addRow(buttons);
-    poleStretch_=0;poleCylinder_=cylindrical;poleCylinderExtent_=0.5f;poleStretchPreview_=true;update();
+    poleStretch_=0;poleOpening_=true;poleCylinder_=cylindrical;poleCylinderExtent_=0.5f;poleStretchPreview_=true;update();
+    connect(operation,&QComboBox::currentIndexChanged,dialog,[this](int index){poleOpening_=index==0;update();});
     connect(extent,&QSpinBox::valueChanged,dialog,[this](int value){poleCylinderExtent_=value/180.f;update();});
     connect(slider,&QSlider::valueChanged,dialog,[=,this](int value){
         poleStretch_=cylindrical?(pole->currentIndex()==0?1.f:-1.f)*value/100.f:value/1800.f;label->setText(cylindrical?QString::number(value)+QStringLiteral("%"):QString::number(value/10.0,'f',1)+QStringLiteral("°"));update();
@@ -1593,7 +1598,7 @@ void SphereView::stretchPoleTexture(bool cylindrical){
     connect(buttons,&QDialogButtonBox::accepted,dialog,&QDialog::accept);
     connect(buttons,&QDialogButtonBox::rejected,dialog,&QDialog::reject);
     connect(dialog,&QDialog::finished,this,[=,this](int decision){
-        float shift=poleStretch_;const float cap=poleCylinderExtent_;poleStretchPreview_=false;poleCylinder_=false;
+        float shift=poleStretch_;const float cap=poleCylinderExtent_;const bool opening=poleOpening_;poleStretchPreview_=false;poleCylinder_=false;
         if(decision==QDialog::Accepted && doc==documentId_ && rev==revision_ && std::abs(shift)>0.00001f){
             QImage result;
             // Render into a separate framebuffer; never sample the render target.
@@ -1613,12 +1618,12 @@ void main(){
 })";
                     const char *fs=R"(#version 330 core
 in vec2 uv;out vec4 color;
-uniform sampler2D sourceImage;uniform float shift;uniform bool cylindrical;uniform float extent;
+uniform sampler2D sourceImage;uniform float shift;uniform bool cylindrical;uniform float extent;uniform bool opening;
 float polarMap(float v,float shift,float extent){
     float d=shift>=0.0?v:1.0-v;
     if(d>=extent)return v;
     float t=d/extent;
-    float q=t+2.0*abs(shift)*t*(1.0-t)*(1.0-t);
+    float q=opening?t+0.5*abs(shift)*(1.0-t)*(1.0-t):t+2.0*abs(shift)*t*(1.0-t)*(1.0-t);
     return shift>=0.0?q*extent:1.0-q*extent;
 }
 void main(){
@@ -1636,7 +1641,7 @@ void main(){
                             QOpenGLVertexArrayObject vao;vao.create();vao.bind();
                             program.bind();glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,texture_);
                             program.setUniformValue("sourceImage",0);program.setUniformValue("shift",shift);
-                            program.setUniformValue("cylindrical",cylindrical);program.setUniformValue("extent",cap);
+                            program.setUniformValue("opening",opening);program.setUniformValue("cylindrical",cylindrical);program.setUniformValue("extent",cap);
                             glDrawArrays(GL_TRIANGLES,0,3);
                             result=QImage(original.size(),QImage::Format_RGBA8888);
                             if(!result.isNull()){
@@ -1660,7 +1665,7 @@ void main(){
                     result.fill(QColor(30,30,30));
                     for(int y=0;y<result.height();++y){
                         float v=(y+0.5f)/result.height();
-                        if(cylindrical){float d=shift>=0?v:1-v;if(d<cap){float t=d/cap;float q=t+2.0f*std::abs(shift)*t*(1-t)*(1-t);v=shift>=0?q*cap:1-q*cap;}}else v+=shift;
+                        if(cylindrical){float d=shift>=0?v:1-v;if(d<cap){float t=d/cap;float q=opening?t+0.5f*std::abs(shift)*(1-t)*(1-t):t+2.0f*std::abs(shift)*t*(1-t)*(1-t);v=shift>=0?q*cap:1-q*cap;}}else v+=shift;
                         if(v<0||v>1)continue;
                         for(int x=0;x<result.width();++x){
                             float lon=((x+0.5f)/result.width()*2-1)*PI;
