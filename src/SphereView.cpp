@@ -297,7 +297,7 @@ void main() {
     float u = 0.5 + atan(sampleD.x, -sampleD.z) / (2.0 * PI);
     // OpenGL treats the first row of QImage as the bottom texture row (v=0).
     float v = 0.5 - asin(clamp(sampleD.y, -1.0, 1.0)) / PI;
-    if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=uPoleOpening?t+0.5*abs(uPoleStretch)*(1.0-t)*(1.0-t):t+2.0*abs(uPoleStretch)*t*(1.0-t)*(1.0-t);v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
+    if(uPoleStretchPreview){if(uPoleCylinder){float d=uPoleStretch>=0.0?v:1.0-v; if(d<uPoleCylinderExtent){float t=d/uPoleCylinderExtent;float q=uPoleOpening?mix(t,uPoleStretch>=0.0?1.0:t+0.5*(1.0-t)*(1.0-t),abs(uPoleStretch)):t+2.0*abs(uPoleStretch)*t*(1.0-t)*(1.0-t);v=uPoleStretch>=0.0?q*uPoleCylinderExtent:1.0-q*uPoleCylinderExtent;}}else v+=uPoleStretch;if(v<0.0 || v>1.0){fragColor=vec4(0.12,0.12,0.12,1);return;}}
     fragColor = texture(uPanorama, vec2(u, v));
     if(uGradient){
         float angle=acos(clamp(dot(normalize(d),normalize(uGradientCenter)),-1.0,1.0))/PI;
@@ -1623,7 +1623,7 @@ float polarMap(float v,float shift,float extent){
     float d=shift>=0.0?v:1.0-v;
     if(d>=extent)return v;
     float t=d/extent;
-    float q=opening?t+0.5*abs(shift)*(1.0-t)*(1.0-t):t+2.0*abs(shift)*t*(1.0-t)*(1.0-t);
+    float q=opening?mix(t,shift>=0.0?1.0:t+0.5*(1.0-t)*(1.0-t),abs(shift)):t+2.0*abs(shift)*t*(1.0-t)*(1.0-t);
     return shift>=0.0?q*extent:1.0-q*extent;
 }
 void main(){
@@ -1665,7 +1665,7 @@ void main(){
                     result.fill(QColor(30,30,30));
                     for(int y=0;y<result.height();++y){
                         float v=(y+0.5f)/result.height();
-                        if(cylindrical){float d=shift>=0?v:1-v;if(d<cap){float t=d/cap;float q=opening?t+0.5f*std::abs(shift)*(1-t)*(1-t):t+2.0f*std::abs(shift)*t*(1-t)*(1-t);v=shift>=0?q*cap:1-q*cap;}}else v+=shift;
+                        if(cylindrical){float d=shift>=0?v:1-v;if(d<cap){float t=d/cap;float q=opening?(shift>=0?t+std::abs(shift)*(1-t):t+0.5f*std::abs(shift)*(1-t)*(1-t)):t+2.0f*std::abs(shift)*t*(1-t)*(1-t);v=shift>=0?q*cap:1-q*cap;}}else v+=shift;
                         if(v<0||v>1)continue;
                         for(int x=0;x<result.width();++x){
                             float lon=((x+0.5f)/result.width()*2-1)*PI;
