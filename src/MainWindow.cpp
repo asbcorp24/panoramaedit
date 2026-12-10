@@ -290,6 +290,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         tr("Убрать отображение найденных дефектов"), [this] { view_->clearDiagnostics(); });
 
     auto *sphereMenu = menuBar()->addMenu(tr("&Сфера 360°"));
+    addMenuAction(sphereMenu, tr("Цилиндрическое раскрытие полюса"),
+        tr("Плавно раскрыть зенит или надир по окружности"), [this] {
+            if (!aiWatcher_) view_->stretchPoleTexture(true);
+        });
     addMenuAction(sphereMenu, tr("Натяжение текстуры от полюса"),
         tr("Переместить текстуру от зенита или надира"), [this] {
             if (!aiWatcher_) view_->stretchPoleTexture();
