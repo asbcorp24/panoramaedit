@@ -276,19 +276,46 @@ QRegion smartSeam(QImage &layer,QImage &composite,int halfWidthPixels,double str
         auto mix=[&](float a,float b,float c,float d){return (a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy;};
         return QColor::fromRgbF(mix(a.redF(),b.redF(),c.redF(),d.redF()),mix(a.greenF(),b.greenF(),c.greenF(),d.greenF()),mix(a.blueF(),b.blueF(),c.blueF(),d.blueF()));
     };
+    // Estimate the aligned edge mismatch at each latitude, then separate
+    // broad illumination changes from local detail mismatches.
+    struct EdgeRow {float dy=0,dx=0;float delta[3]={};};
+    std::vector<EdgeRow> rows(h);
     for(int y=0;y<h;++y){
         float pos=std::clamp(float(y)/step-0.5f,0.f,float(blocks-1));int b=int(pos);
-        float shift=(smooth[b]*(1-(pos-b))+smooth[std::min(b+1,blocks-1)]*(pos-b))*float(strength);
-        shift*=std::min(1.f,float(std::min(y,h-1-y))/std::max(1,search));
-        float sx=(smoothX[b]*(1-(pos-b))+smoothX[std::min(b+1,blocks-1)]*(pos-b))*float(strength);
-        auto l=sample(sx,y-shift/2),r=sample(w-1-sx,y+shift/2);
-        float delta[3]={float(r.redF()-l.redF()),float(r.greenF()-l.greenF()),float(r.blueF()-l.blueF())};
+        auto &row=rows[y];
+        row.dy=(smooth[b]*(1-(pos-b))+smooth[std::min(b+1,blocks-1)]*(pos-b))*float(strength);
+        row.dy*=std::min(1.f,float(std::min(y,h-1-y))/std::max(1,search));
+        row.dx=(smoothX[b]*(1-(pos-b))+smoothX[std::min(b+1,blocks-1)]*(pos-b))*float(strength);
+        auto l=sample(row.dx,y-row.dy/2),r=sample(w-1-row.dx,y+row.dy/2);
+        row.delta[0]=float(r.redF()-l.redF());
+        row.delta[1]=float(r.greenF()-l.greenF());
+        row.delta[2]=float(r.blueF()-l.blueF());
+    }
+    std::vector<double> prefix[3];
+    for(int c=0;c<3;++c){
+        prefix[c].resize(h+1,0);
+        for(int y=0;y<h;++y)prefix[c][y+1]=prefix[c][y]+rows[y].delta[c];
+    }
+    auto average=[&](int y,int c,int radius){
+        int a=std::max(0,y-radius),b=std::min(h,y+radius+1);
+        return float((prefix[c][b]-prefix[c][a])/(b-a));
+    };
+    auto taper=[](float x){x=std::clamp(x,0.f,1.f);return x*x*(3-2*x);};
+    const int broad=std::max(4,h/32),medium=std::max(2,h/128);
+    for(int y=0;y<h;++y){
+        const auto &row=rows[y];
+        float low[3],mid[3];
+        for(int c=0;c<3;++c){low[c]=average(y,c,broad);mid[c]=average(y,c,medium);}
         for(int d=0;d<half;++d){
-            float t=1.f-float(d)/half;float k=t*t*(3-2*t);
+            const float k=taper(1.f-float(d)/half);
+            const float km=taper(1.f-float(d)/std::max(1,half/3));
+            const float kh=taper(1.f-float(d)/std::max(1,half/12));
+            float correction[3];
+            for(int c=0;c<3;++c)correction[c]=(low[c]*k+(mid[c]-low[c])*km+(row.delta[c]-mid[c])*kh)*float(strength)*0.5f;
             for(int side=0;side<2;++side){
                 int x=side?w-1-d:d;float sign=side?1.f:-1.f;
-                auto c=sample(x-sign*sx*k,y+sign*shift*k/2);
-                auto out=QColor::fromRgbF(std::clamp(float(c.redF())-sign*delta[0]*k*float(strength)/2,0.f,1.f),std::clamp(float(c.greenF())-sign*delta[1]*k*float(strength)/2,0.f,1.f),std::clamp(float(c.blueF())-sign*delta[2]*k*float(strength)/2,0.f,1.f));
+                auto c=sample(x-sign*row.dx*k,y+sign*row.dy*k/2);
+                auto out=QColor::fromRgbF(std::clamp(float(c.redF())-sign*correction[0],0.f,1.f),std::clamp(float(c.greenF())-sign*correction[1],0.f,1.f),std::clamp(float(c.blueF())-sign*correction[2],0.f,1.f));
                 layer.setPixelColor(x,y,out);composite.setPixelColor(x,y,out);
             }
         }
