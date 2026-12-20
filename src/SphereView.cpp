@@ -111,17 +111,127 @@ bool SphereView::openImage(const QString &path, QString *error) {
         if (error) *error = tr("Не удалось прочитать изображение: %1\nПричина: %2\nПоддерживаемые форматы: %3").arg(path, reader.errorString(), QString::fromLatin1(QImageReader::supportedImageFormats().join(", ")));
         return false;
     }
-    // Some panorama exporters round the width/height or retain a few extra
-    // pixels. Keep the original image and map it over the whole sphere.
-    // Only clearly non-panoramic aspect ratios are rejected.
-    const double aspect = double(loaded.width()) / loaded.height();
-    constexpr double expectedAspect = 2.0;
-    constexpr double allowedRelativeDeviation = 0.05; // 5%
-    if (std::abs(aspect / expectedAspect - 1.0) > allowedRelativeDeviation) {
-        if (error) *error = tr("Ожидалась панорама с пропорцией около 2:1 (допуск 5%%), получено %1 × %2.")
-            .arg(loaded.width()).arg(loaded.height());
+    // Import projection wizard: source dimensions are unrestricted. Every
+    // supported source is resampled into a canonical 2:1 equirectangular map
+    // before it becomes the editable sphere texture.
+    QDialog importDialog(this);
+    importDialog.setWindowTitle(tr("Импорт изображения на сферу"));
+    auto *form = new QFormLayout(&importDialog);
+    auto *projection = new QComboBox(&importDialog);
+    projection->addItems({
+        tr("Эквиректангулярная 360° × 180°"),
+        tr("Цилиндрическая 360°"),
+        tr("Перспективная / прямолинейная"),
+        tr("Рыбий глаз (fisheye, равноугольная)")
+    });
+    form->addRow(tr("Проекция исходника"), projection);
+    auto *hfov = new QDoubleSpinBox(&importDialog);
+    hfov->setRange(10.0, 360.0); hfov->setValue(360.0); hfov->setSuffix(QStringLiteral("°"));
+    form->addRow(tr("Горизонтальный угол"), hfov);
+    auto *vfov = new QDoubleSpinBox(&importDialog);
+    vfov->setRange(10.0, 179.0); vfov->setValue(120.0); vfov->setSuffix(QStringLiteral("°"));
+    form->addRow(tr("Вертикальный угол"), vfov);
+    auto *fill = new QComboBox(&importDialog);
+    fill->addItems({tr("Оставить отсутствующие области прозрачными"),
+                    tr("Продлить крайние пиксели")});
+    form->addRow(tr("Области вне исходника"), fill);
+    auto *info = new QLabel(tr("Исходный размер: %1 × %2. Результат будет преобразован в 2:1 без требования к размеру исходника.")
+        .arg(loaded.width()).arg(loaded.height()), &importDialog);
+    info->setWordWrap(true); form->addRow(info);
+    auto updateControls = [&] {
+        const int mode = projection->currentIndex();
+        hfov->setEnabled(mode == 2 || mode == 3);
+        vfov->setEnabled(mode == 1 || mode == 2 || mode == 3);
+        if (mode == 0) { hfov->setValue(360.0); vfov->setValue(180.0); }
+        if (mode == 1) hfov->setValue(360.0);
+    };
+    connect(projection, &QComboBox::currentIndexChanged, &importDialog, updateControls);
+    updateControls();
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &importDialog);
+    form->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::accepted, &importDialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &importDialog, &QDialog::reject);
+    if (importDialog.exec() != QDialog::Accepted) return false;
+
+    const int projectionMode = projection->currentIndex();
+    const double horizontalFov = hfov->value() * PI / 180.0;
+    const double verticalFov = vfov->value() * PI / 180.0;
+    const bool extendEdges = fill->currentIndex() == 1;
+    const int outputWidth = loaded.width();
+    const int outputHeight = std::max(2, outputWidth / 2);
+    QImage normalized(outputWidth, outputHeight, QImage::Format_RGBA8888);
+    if (normalized.isNull()) {
+        if (error) *error = tr("Недостаточно памяти для преобразования изображения %1 × %2.")
+            .arg(outputWidth).arg(outputHeight);
         return false;
     }
+    normalized.fill(Qt::transparent);
+    const double tanHalfH = std::tan(horizontalFov * 0.5);
+    const double tanHalfV = std::tan(verticalFov * 0.5);
+    const double fisheyeMax = std::min(horizontalFov, verticalFov) * 0.5;
+    for (int y = 0; y < outputHeight; ++y) {
+        uchar *dst = normalized.scanLine(y);
+        const double latitude = (0.5 - (y + 0.5) / outputHeight) * PI;
+        const double cosLat = std::cos(latitude), sinLat = std::sin(latitude);
+        for (int x = 0; x < outputWidth; ++x) {
+            const double longitude = ((x + 0.5) / outputWidth - 0.5) * 2.0 * PI;
+            double sx = -1.0, sy = -1.0;
+            if (projectionMode == 0) {
+                sx = (x + 0.5) * loaded.width() / double(outputWidth) - 0.5;
+                sy = (y + 0.5) * loaded.height() / double(outputHeight) - 0.5;
+            } else if (projectionMode == 1) {
+                const double v = std::tan(latitude) / std::max(1e-9, tanHalfV);
+                if (std::abs(v) <= 1.0) {
+                    sx = (longitude / (2.0 * PI) + 0.5) * loaded.width() - 0.5;
+                    sy = (0.5 - v * 0.5) * loaded.height() - 0.5;
+                }
+            } else if (projectionMode == 2) {
+                const double forward = cosLat * std::cos(longitude);
+                if (forward > 1e-8 && std::abs(longitude) < horizontalFov * 0.5) {
+                    const double px = std::tan(longitude) / std::max(1e-9, tanHalfH);
+                    const double py = std::tan(latitude) / std::max(1e-9, tanHalfV * forward);
+                    if (std::abs(px) <= 1.0 && std::abs(py) <= 1.0) {
+                        sx = (px * 0.5 + 0.5) * loaded.width() - 0.5;
+                        sy = (0.5 - py * 0.5) * loaded.height() - 0.5;
+                    }
+                }
+            } else {
+                const double theta = std::acos(std::clamp(cosLat * std::cos(longitude), -1.0, 1.0));
+                if (theta <= fisheyeMax) {
+                    const double radius = fisheyeMax > 1e-9 ? theta / fisheyeMax : 0.0;
+                    const double vx = cosLat * std::sin(longitude);
+                    const double vy = -sinLat;
+                    const double az = std::atan2(vy, vx);
+                    const double px = 0.5 + radius * std::cos(az) * 0.5;
+                    const double py = 0.5 + radius * std::sin(az) * 0.5;
+                    sx = px * loaded.width() - 0.5;
+                    sy = py * loaded.height() - 0.5;
+                }
+            }
+            if (sx < 0.0 || sy < 0.0 || sx >= loaded.width() - 1 || sy >= loaded.height() - 1) {
+                if (extendEdges) {
+                    sx = std::clamp(sx, 0.0, double(loaded.width() - 1));
+                    sy = std::clamp(sy, 0.0, double(loaded.height() - 1));
+                } else continue;
+            }
+            const int x0 = int(sx), y0 = int(sy);
+            const int x1 = std::min(x0 + 1, loaded.width() - 1);
+            const int y1 = std::min(y0 + 1, loaded.height() - 1);
+            const double fx = sx - x0, fy = sy - y0;
+            const QColor a = loaded.pixelColor(x0, y0), b = loaded.pixelColor(x1, y0);
+            const QColor c = loaded.pixelColor(x0, y1), d = loaded.pixelColor(x1, y1);
+            auto channel = [&](int av, int bv, int cv, int dv) {
+                return int(std::lround((av * (1.0-fx) + bv*fx)*(1.0-fy) +
+                                       (cv * (1.0-fx) + dv*fx)*fy));
+            };
+            const int k = x * 4;
+            dst[k] = uchar(channel(a.red(),b.red(),c.red(),d.red()));
+            dst[k+1] = uchar(channel(a.green(),b.green(),c.green(),d.green()));
+            dst[k+2] = uchar(channel(a.blue(),b.blue(),c.blue(),d.blue()));
+            dst[k+3] = uchar(channel(a.alpha(),b.alpha(),c.alpha(),d.alpha()));
+        }
+    }
+    loaded = std::move(normalized);
     roundCenter_.reset(); roundContour_.clear(); linePoints_.clear();
     resetMesh();
     baseImage_ = loaded.convertToFormat(QImage::Format_RGBA8888);
