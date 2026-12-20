@@ -142,8 +142,14 @@ bool SphereView::openImage(const QString &path, QString *error) {
         const int mode = projection->currentIndex();
         hfov->setEnabled(mode == 2 || mode == 3);
         vfov->setEnabled(mode == 1 || mode == 2 || mode == 3);
+        if (mode == 0) { hfov->setRange(360.0,360.0); vfov->setRange(180.0,180.0); }
+        if (mode == 1) { hfov->setRange(360.0,360.0); vfov->setRange(10.0,179.0); }
+        if (mode == 2) { hfov->setRange(10.0,170.0); vfov->setRange(10.0,170.0); }
+        if (mode == 3) { hfov->setRange(10.0,360.0); vfov->setRange(10.0,360.0); }
         if (mode == 0) { hfov->setValue(360.0); vfov->setValue(180.0); }
-        if (mode == 1) hfov->setValue(360.0);
+        if (mode == 1) { hfov->setValue(360.0); vfov->setValue(120.0); }
+        if (mode == 2) { hfov->setValue(120.0); vfov->setValue(90.0); }
+        if (mode == 3) { hfov->setValue(180.0); vfov->setValue(180.0); }
     };
     connect(projection, &QComboBox::currentIndexChanged, &importDialog, updateControls);
     updateControls();
