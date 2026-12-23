@@ -1491,7 +1491,7 @@ void SphereView::smartSelect(const QVector3D &center,int operation){
             int my=std::clamp(int((1-py)*0.5f*mask.height()),0,mask.height()-1);
             if(mask.constScanLine(my)[mx]>127)aiMask_.scanLine(y)[x]=operation<0?0:255;
         }
-        hasAiSelection_=true;fullMaskDirty_=true;update();emit statusMessage(tr("Умное выделение завершено."));
+        hasAiSelection_=true;objectSelection_=aiMask_.copy();fullMaskDirty_=true;update();emit statusMessage(tr("Умное выделение завершено. Можно нажать «Вырезать на слой»."));
     });
     emit statusMessage(tr("SAM: выделение объекта…"));
     watcher->setFuture(QtConcurrent::run([=]{
