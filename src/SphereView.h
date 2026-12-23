@@ -22,7 +22,7 @@ class SphereView final : public QOpenGLWidget, protected QOpenGLFunctions_3_3_Co
     Q_OBJECT
 public:
     enum class Mode { Navigate, Brush, Eraser, CloneStamp, Smudge, Push, Bloat, Pinch, SphericalWarp, SphericalStretch, SphericalCompress,
-                      AiSharpen, AiInpaint, RoundObject, MeshWarp, Straighten, SmartSelect };
+                      AiSharpen, AiInpaint, RoundObject, MeshWarp, Straighten, SmartSelect, ObjectSelect };
     explicit SphereView(QWidget *parent = nullptr);
     ~SphereView() override;
     bool openImage(const QString &path, QString *error = nullptr);
@@ -44,6 +44,10 @@ public:
     void moveSelectedLayer(int dxPixels, int dyPixels);
     void mirrorSelectedLayer(bool horizontal);
     void removeSelectedLayer();
+    void extractSelectionToLayer();
+    void clearObjectSelection();
+    void setObjectTransform(float scale, float rotationDegrees, bool flipH, bool flipV);
+    bool hasObjectSelection() const { return !objectSelection_.isNull(); }
     int extraLayerCount() const { return extraLayers_.size(); }
     QStringList extraLayerNames() const;
     Mode mode() const { return mode_; }
@@ -202,5 +206,10 @@ private:
     int selectedExtraLayer_=-1;
     bool baseLayerVisible_ = true, editLayerVisible_ = true;
     int editLayerOpacity_ = 100;
+    QImage objectSelection_;
+    bool objectSelecting_=false, objectDragging_=false;
+    QPointF objectLastUv_;
+    float objectScale_=1.f, objectRotation_=0.f;
+    bool objectFlipH_=false, objectFlipV_=false;
     static constexpr int historyLimit_ = 12;
 };
