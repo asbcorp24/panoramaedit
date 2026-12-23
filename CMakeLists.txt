@@ -4,7 +4,7 @@ project(PanoramaEdit VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
-find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets Concurrent)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets OpenGL OpenGLWidgets Concurrent Network)
 qt_standard_project_setup()
 include(FetchContent)
 set(WEBP_BUILD_CWEBP OFF CACHE BOOL "" FORCE)
@@ -95,7 +95,7 @@ qt_add_executable(PanoramaEdit WIN32
     src/GpuImageProcessor.h
     src/GpuImageProcessor.cpp
 )
-target_link_libraries(PanoramaEdit PRIVATE Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Concurrent)
+target_link_libraries(PanoramaEdit PRIVATE Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Concurrent Qt6::Network)
 target_link_libraries(PanoramaEdit PRIVATE webp)
 configure_native_ai(PanoramaEdit)
 set_target_properties(PanoramaEdit PROPERTIES WIN32_EXECUTABLE TRUE)
@@ -154,7 +154,7 @@ if(BUILD_TESTING)
         src/GpuImageProcessor.cpp
     )
     target_link_libraries(PanoramaEditPaletteTests PRIVATE
-        Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Concurrent)
+        Qt6::Widgets Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Concurrent Qt6::Network)
     target_link_libraries(PanoramaEditPaletteTests PRIVATE webp)
     configure_native_ai(PanoramaEditPaletteTests)
     add_test(NAME ToolsPalette COMMAND PanoramaEditPaletteTests)
