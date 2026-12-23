@@ -392,6 +392,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *rotateObject = new QDoubleSpinBox(layerOps);rotateObject->setRange(-180,180);rotateObject->setSingleStep(5);rotateObject->setSuffix(QStringLiteral("°"));rotateObject->setPrefix(tr("Поворот "));
     ops->addWidget(scaleObject);ops->addWidget(rotateObject);
     auto *transformObject = new QPushButton(tr("Применить трансформацию"),layerOps);ops->addWidget(transformObject);
+    auto *flipHorizontalCheck=new QCheckBox(tr("Зеркально по горизонтали"),layerOps);ops->addWidget(flipHorizontalCheck);
+    auto *flipVerticalCheck=new QCheckBox(tr("Зеркально по вертикали"),layerOps);ops->addWidget(flipVerticalCheck);
+    auto *restoreObject=new QPushButton(tr("Вернуть исходное положение"),layerOps);ops->addWidget(restoreObject);
 
     layersLayout->addWidget(layerOps);
     auto refreshLayerList=[this,layerList]{
@@ -413,9 +416,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(aiSelectObject,&QPushButton::clicked,this,[this]{view_->setMode(SphereView::Mode::SmartSelect);});
     connect(extractObject,&QPushButton::clicked,this,[this,refreshLayerList]{view_->extractSelectionToLayer();refreshLayerList();});
     connect(clearSelection,&QPushButton::clicked,view_,&SphereView::clearObjectSelection);
-    connect(transformObject,&QPushButton::clicked,this,[this,scaleObject,rotateObject,flipH,flipV]{
-        view_->setObjectTransform(float(scaleObject->value()),float(rotateObject->value()),false,false);
+    connect(transformObject,&QPushButton::clicked,this,[this,scaleObject,rotateObject,flipHorizontalCheck,flipVerticalCheck]{
+        view_->setObjectTransform(float(scaleObject->value()),float(rotateObject->value()),flipHorizontalCheck->isChecked(),flipVerticalCheck->isChecked());
     });
+    connect(restoreObject,&QPushButton::clicked,view_,&SphereView::restoreSelectedObject);
 
     auto *viewMenu = menuBar()->addMenu(tr("&Вид"));
     auto *toggleTools = toolsDock->toggleViewAction();
