@@ -86,17 +86,35 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
             const bool ok=reply->error()==QNetworkReply::NoError && data.size()<=limit;
             reply->deleteLater();return ok?data:QByteArray();
         };
-        const auto catalog=QJsonDocument::fromJson(download(api,16*1024*1024)).object().value("panoramas").toArray();
+        QUrl catalogUrl=api;catalogUrl.setQuery(QStringLiteral("action=catalog"));
+        const auto catalog=QJsonDocument::fromJson(download(catalogUrl,16*1024*1024)).object().value("panoramas").toArray();
         if(catalog.isEmpty()){QMessageBox::warning(this,tr("MiniVR"),tr("Не удалось загрузить каталог или он пуст."));return;}
         QDialog chooser(this);chooser.setWindowTitle(tr("Панорамы MiniVR"));chooser.resize(600,520);
         auto *layout=new QVBoxLayout(&chooser);
         auto *search=new QLineEdit(&chooser);search->setPlaceholderText(tr("Поиск по названию"));layout->addWidget(search);
-        auto *list=new QListWidget(&chooser);layout->addWidget(list);
+        auto *list=new QListWidget(&chooser);
+        list->setViewMode(QListView::IconMode);
+        list->setIconSize(QSize(176,100));
+        list->setGridSize(QSize(205,142));
+        list->setResizeMode(QListView::Adjust);
+        list->setMovement(QListView::Static);
+        list->setWordWrap(true);
+        layout->addWidget(list);
         for(const auto &value:catalog){
             const auto obj=value.toObject();const QString id=obj.value("id").toVariant().toString();
             if(id.isEmpty())continue;
-            auto *item=new QListWidgetItem(obj.value("title").toString()+QStringLiteral(" [")+id+QStringLiteral("]"),list);
-            item->setData(Qt::UserRole,id);item->setData(Qt::UserRole+1,obj.value("title").toString());
+            const QString title=obj.value("title").toString();
+            auto *item=new QListWidgetItem(QIcon(),title+QStringLiteral("\\n#")+id,list);
+            item->setTextAlignment(Qt::AlignHCenter|Qt::AlignTop);
+            item->setData(Qt::UserRole,id);item->setData(Qt::UserRole+1,title);
+            item->setToolTip(title);
+            const QString preview=obj.value("preview").toString();
+            if(!preview.isEmpty()){
+                const QByteArray imageBytes=download(api.resolved(QUrl(preview)),12*1024*1024);
+                QPixmap thumb;
+                if(!imageBytes.isEmpty()&&thumb.loadFromData(imageBytes))
+                    item->setIcon(QIcon(thumb.scaled(176,100,Qt::KeepAspectRatioByExpanding,Qt::SmoothTransformation)));
+            }
         }
         connect(search,&QLineEdit::textChanged,&chooser,[=](const QString &query){
             for(int i=0;i<list->count();++i)list->item(i)->setHidden(!list->item(i)->text().contains(query,Qt::CaseInsensitive));
