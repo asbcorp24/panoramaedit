@@ -362,7 +362,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(opacity,&QSlider::valueChanged,this,[this,opacityLabel](int v){
         opacityLabel->setText(tr("Непрозрачность слоя правок: %1%").arg(v));view_->setEditLayerOpacity(v);
     });
-    connect(newLayer,&QPushButton::clicked,view_,&SphereView::createLayer);
+
     connect(mergeLayer,&QPushButton::clicked,view_,&SphereView::mergeLayers);
     layersDock->setWidget(layersPanel);
     addDockWidget(Qt::LeftDockWidgetArea,layersDock);
@@ -416,6 +416,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         for(int i=0;i<names.size();++i)layerList->addItem(names[i]);
         if(view_->extraLayerCount()>0)layerList->setCurrentRow(view_->extraLayerCount()-1);
     };
+    connect(newLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->createLayer();refreshLayerList();});
     connect(addImageLayer,&QPushButton::clicked,this,[this,refreshLayerList]{
         const QString path=QFileDialog::getOpenFileName(this,tr("Добавить изображение слоем"),{},tr("Изображения (*.png *.jpg *.jpeg *.webp *.tif *.tiff)"));
         if(!path.isEmpty()){if(!view_->addImageLayer(path))QMessageBox::warning(this,tr("Слои"),tr("Не удалось открыть изображение."));refreshLayerList();}
