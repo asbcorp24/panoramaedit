@@ -336,7 +336,7 @@ QStringList SphereView::extraLayerNames() const {
 void SphereView::moveSelectedLayer(int dx,int dy) {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
     auto &layer=extraLayers_[selectedExtraLayer_];if(layer.originalImage.isNull())layer.originalImage=layer.image;
-    pushUndo();layer.offsetX+=dx;layer.offsetY+=dy;
+    if(!objectDragging_)pushUndo();layer.offsetX+=dx;layer.offsetY+=dy;
     QImage moved(layer.image.size(),QImage::Format_RGBA8888);moved.fill(Qt::transparent);
     for(int y=0;y<moved.height();++y){int sy=y-layer.offsetY;if(sy<0||sy>=moved.height())continue;const auto *src=layer.originalImage.constScanLine(sy);auto *dst=moved.scanLine(y);
         for(int x=0;x<moved.width();++x){int sx=(x-layer.offsetX)%moved.width();if(sx<0)sx+=moved.width();std::memcpy(dst+x*4,src+sx*4,4);}}
@@ -1056,7 +1056,7 @@ void SphereView::mousePressEvent(QMouseEvent *event) {
     }
     // Right mouse button always drags the currently selected layer.
     if(event->button()==Qt::RightButton && selectedExtraLayer_>=0 && selectedExtraLayer_<extraLayers_.size() && hasImage()){
-        objectDragging_=true;objectLastUv_=sphereUv(cursorDirection_);
+        pushUndo();objectDragging_=true;objectLastUv_=sphereUv(cursorDirection_);
         event->accept();return;
     }
     if(mode_==Mode::ObjectSelect && event->button()==Qt::LeftButton && hasImage()){
