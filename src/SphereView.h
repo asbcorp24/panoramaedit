@@ -47,6 +47,7 @@ public:
     void restoreSelectedObject();
     void featherObjectSelection(int radiusPixels);
     void applySelectionAsLayerMask();
+    void resetSelectedLayerTransform();
     void extractSelectionToLayer();
     void clearObjectSelection();
     void setObjectTransform(float scale, float rotationDegrees, bool flipH, bool flipV);
@@ -217,5 +218,10 @@ private:
     QPointF objectLastUv_;
     float objectScale_=1.f, objectRotation_=0.f;
     bool objectFlipH_=false, objectFlipV_=false;
+    int transformHandle_=-1;
+    QPointF transformStartUv_;
+    QRectF transformStartBounds_;
+    QPolygonF transformStartQuad_;
+    QPolygonF selectedLayerQuad_;
     static constexpr int historyLimit_ = 12;
 };
