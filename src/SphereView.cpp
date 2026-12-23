@@ -1054,23 +1054,17 @@ void SphereView::mousePressEvent(QMouseEvent *event) {
     if(levelPreview_ && event->button()==Qt::LeftButton){
         levelDragging_=true;levelAnchor_=cursorDirection_;event->accept();return;
     }
-    if(mode_==Mode::ObjectSelect && selectedExtraLayer_>=0 && event->button()==Qt::LeftButton && hasImage()){
-        auto &layer=extraLayers_[selectedExtraLayer_];
-        QRect bounds;bool found=false;
-        for(int y=0;y<layer.image.height();++y){const auto *row=layer.image.constScanLine(y);for(int x=0;x<layer.image.width();++x)if(row[x*4+3]>8){if(!found){bounds=QRect(x,y,1,1);found=true;}else bounds|=QRect(x,y,1,1);}}
-        if(found){
-            QRectF r(bounds);const QPointF uv=sphereUv(cursorDirection_);const QPointF p(uv.x()*layer.image.width(),uv.y()*layer.image.height());
-            const QPointF pts[8]={{r.left(),r.top()},{r.center().x(),r.top()},{r.right(),r.top()},{r.right(),r.center().y()},{r.right(),r.bottom()},{r.center().x(),r.bottom()},{r.left(),r.bottom()},{r.left(),r.center().y()}};
-            for(int k=0;k<8;++k)if(QLineF(p,pts[k]).length()<std::max(12.0,brushRadius_*layer.image.height()/180.0)){pushUndo();layerTransformDragging_=true;layerTransformHandle_=k;layerTransformStartUv_=p;layerTransformStartRect_=r;event->accept();return;}
-        }
+    // Right mouse button always drags the currently selected layer.
+    if(event->button()==Qt::RightButton && selectedExtraLayer_>=0 && selectedExtraLayer_<extraLayers_.size() && hasImage()){
+        objectDragging_=true;objectLastUv_=sphereUv(cursorDirection_);
+        event->accept();return;
     }
     if(mode_==Mode::ObjectSelect && event->button()==Qt::LeftButton && hasImage()){
-        if(selectedExtraLayer_>=0){objectDragging_=true;objectLastUv_=sphereUv(cursorDirection_);}
-        else {objectSelecting_=true;if(objectSelection_.size()!=composite_.size()){objectSelection_=QImage(composite_.size(),QImage::Format_Grayscale8);objectSelection_.fill(0);}
-            const auto uv=sphereUv(cursorDirection_);const int cx=int(uv.x()*objectSelection_.width()),cy=int(uv.y()*objectSelection_.height());
-            const int radius=std::max(2,int(brushRadius_*objectSelection_.height()/180.0));
-            for(int y=std::max(0,cy-radius);y<std::min(objectSelection_.height(),cy+radius+1);++y){auto *row=objectSelection_.scanLine(y);for(int x=0;x<objectSelection_.width();++x){int dx=std::abs(x-cx);dx=std::min(dx,objectSelection_.width()-dx);if(dx*dx+(y-cy)*(y-cy)<=radius*radius)row[x]=255;}}
-        }
+        objectSelecting_=true;
+        if(objectSelection_.size()!=composite_.size()){objectSelection_=QImage(composite_.size(),QImage::Format_Grayscale8);objectSelection_.fill(0);}
+        const auto uv=sphereUv(cursorDirection_);const int cx=int(uv.x()*objectSelection_.width()),cy=int(uv.y()*objectSelection_.height());
+        const int radius=std::max(2,int(brushRadius_*objectSelection_.height()/180.0));
+        for(int y=std::max(0,cy-radius);y<std::min(objectSelection_.height(),cy+radius+1);++y){auto *row=objectSelection_.scanLine(y);for(int x=0;x<objectSelection_.width();++x){int dx=std::abs(x-cx);dx=std::min(dx,objectSelection_.width()-dx);if(dx*dx+(y-cy)*(y-cy)<=radius*radius)row[x]=255;}}
         event->accept();update();return;
     }
     if(mode_==Mode::SmartSelect && event->button()==Qt::LeftButton && hasImage()){
@@ -1176,7 +1170,7 @@ void SphereView::mouseMoveEvent(QMouseEvent *event) {
         QPainter painter(&scaled);painter.setRenderHint(QPainter::SmoothPixmapTransform);const QImage &source=layer.originalImage.isNull()?layer.image:layer.originalImage;const QRect sourceBounds=layerTransformStartRect_.toAlignedRect().intersected(source.rect());painter.drawImage(r,source,sourceBounds);painter.end();
         layer.image=std::move(scaled);refreshComposite();event->accept();return;
     }
-    if(mode_==Mode::ObjectSelect && objectDragging_ && selectedExtraLayer_>=0 && (event->buttons()&Qt::LeftButton)){
+    if(objectDragging_ && selectedExtraLayer_>=0 && (event->buttons()&Qt::RightButton)){
         const QPointF uv=sphereUv(directionFromScreen(event->position()));
         int dx=int((uv.x()-objectLastUv_.x())*baseImage_.width());
         if(dx>baseImage_.width()/2)dx-=baseImage_.width();if(dx< -baseImage_.width()/2)dx+=baseImage_.width();
@@ -1222,7 +1216,8 @@ void SphereView::mouseMoveEvent(QMouseEvent *event) {
 }
 void SphereView::mouseReleaseEvent(QMouseEvent *event) {
     if(event->button()==Qt::LeftButton&&layerTransformDragging_){layerTransformDragging_=false;layerTransformHandle_=-1;revision_=nextRevision_++;setModified(revision_!=savedRevision_);update();event->accept();return;}
-    if(event->button()==Qt::LeftButton&&(objectSelecting_||objectDragging_)){objectSelecting_=objectDragging_=false;event->accept();update();return;}
+    if(event->button()==Qt::RightButton&&objectDragging_){objectDragging_=false;event->accept();update();return;}
+    if(event->button()==Qt::LeftButton&&objectSelecting_){objectSelecting_=false;event->accept();update();return;}
     if(event->button()==Qt::LeftButton)levelDragging_=false;
     if(event->button()==Qt::LeftButton && sphericalWarpDragging_){
         sphericalWarpEnd_=directionFromScreen(event->position());
