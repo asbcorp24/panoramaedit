@@ -1017,7 +1017,7 @@ void SphereView::mousePressEvent(QMouseEvent *event) {
         if(found){
             QRectF r(bounds);const QPointF uv=sphereUv(cursorDirection_);const QPointF p(uv.x()*layer.image.width(),uv.y()*layer.image.height());
             const QPointF pts[8]={{r.left(),r.top()},{r.center().x(),r.top()},{r.right(),r.top()},{r.right(),r.center().y()},{r.right(),r.bottom()},{r.center().x(),r.bottom()},{r.left(),r.bottom()},{r.left(),r.center().y()}};
-            for(int k=0;k<8;++k)if(QLineF(p,pts[k]).length()<std::max(12.0,brushRadius_*layer.image.height()/180.0)){layerTransformDragging_=true;layerTransformHandle_=k;layerTransformStartUv_=p;layerTransformStartRect_=r;event->accept();return;}
+            for(int k=0;k<8;++k)if(QLineF(p,pts[k]).length()<std::max(12.0,brushRadius_*layer.image.height()/180.0)){pushUndo();layerTransformDragging_=true;layerTransformHandle_=k;layerTransformStartUv_=p;layerTransformStartRect_=r;event->accept();return;}
         }
     }
     if(mode_==Mode::ObjectSelect && event->button()==Qt::LeftButton && hasImage()){
@@ -1129,7 +1129,7 @@ void SphereView::mouseMoveEvent(QMouseEvent *event) {
         case 6:r.setBottomLeft(r.bottomLeft()+delta);break;case 7:r.setLeft(r.left()+delta.x());break;}
         r.setWidth(std::max(4.0,r.width()));r.setHeight(std::max(4.0,r.height()));
         auto &layer=extraLayers_[selectedExtraLayer_];QImage scaled(baseImage_.size(),QImage::Format_RGBA8888);scaled.fill(Qt::transparent);
-        QPainter painter(&scaled);painter.setRenderHint(QPainter::SmoothPixmapTransform);painter.drawImage(r,layer.originalImage.isNull()?layer.image:layer.originalImage);painter.end();
+        QPainter painter(&scaled);painter.setRenderHint(QPainter::SmoothPixmapTransform);const QImage &source=layer.originalImage.isNull()?layer.image:layer.originalImage;const QRect sourceBounds=layerTransformStartRect_.toAlignedRect().intersected(source.rect());painter.drawImage(r,source,sourceBounds);painter.end();
         layer.image=std::move(scaled);refreshComposite();event->accept();return;
     }
     if(mode_==Mode::ObjectSelect && objectDragging_ && selectedExtraLayer_>=0 && (event->buttons()&Qt::LeftButton)){
