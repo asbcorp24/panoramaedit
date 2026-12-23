@@ -39,6 +39,13 @@ public:
     void setEditLayerOpacity(int percent);
     void createLayer();
     void mergeLayers();
+    bool addImageLayer(const QString &path);
+    void selectExtraLayer(int index);
+    void moveSelectedLayer(int dxPixels, int dyPixels);
+    void mirrorSelectedLayer(bool horizontal);
+    void removeSelectedLayer();
+    int extraLayerCount() const { return extraLayers_.size(); }
+    QStringList extraLayerNames() const;
     Mode mode() const { return mode_; }
     quint64 documentId() const { return documentId_; }
     std::optional<SphericalAI::Patch> prepareAiPatch() const;
@@ -190,6 +197,9 @@ private:
     quint64 documentId_ = 0;
     bool strokeHasChanged_ = false;
     bool modified_ = false;
+    struct ExtraLayer { QString name; QImage image; bool visible=true; int opacity=100; };
+    QVector<ExtraLayer> extraLayers_;
+    int selectedExtraLayer_=-1;
     bool baseLayerVisible_ = true, editLayerVisible_ = true;
     int editLayerOpacity_ = 100;
     static constexpr int historyLimit_ = 12;
