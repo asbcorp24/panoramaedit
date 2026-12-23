@@ -20,6 +20,7 @@
 #include <QActionGroup>
 #include <QCloseEvent>
 #include <QColorDialog>
+#include <QCheckBox>
 #include <QCoreApplication>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
@@ -339,10 +340,40 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     toolsDock->setMinimumWidth(242);
     toolsDock->setMaximumWidth(286);
 
+    auto *layersDock = new QDockWidget(tr("Слои"), this);
+    layersDock->setObjectName("LayersDock");
+    auto *layersPanel = new QWidget(layersDock);
+    auto *layersLayout = new QVBoxLayout(layersPanel);
+    auto *baseVisible = new QCheckBox(tr("Фоновая панорама"),layersPanel);
+    baseVisible->setChecked(true);layersLayout->addWidget(baseVisible);
+    auto *editVisible = new QCheckBox(tr("Слой правок"),layersPanel);
+    editVisible->setChecked(true);layersLayout->addWidget(editVisible);
+    auto *opacityLabel = new QLabel(tr("Непрозрачность слоя правок: 100%"),layersPanel);
+    auto *opacity = new QSlider(Qt::Horizontal,layersPanel);
+    opacity->setRange(0,100);opacity->setValue(100);
+    layersLayout->addWidget(opacityLabel);layersLayout->addWidget(opacity);
+    auto *newLayer = new QPushButton(tr("Новый слой"),layersPanel);
+    auto *mergeLayer = new QPushButton(tr("Объединить слои"),layersPanel);
+    layersLayout->addWidget(newLayer);layersLayout->addWidget(mergeLayer);
+    layersLayout->addStretch(1);
+    connect(baseVisible,&QCheckBox::toggled,view_,&SphereView::setBaseLayerVisible);
+    connect(editVisible,&QCheckBox::toggled,view_,&SphereView::setEditLayerVisible);
+    connect(opacity,&QSlider::valueChanged,this,[this,opacityLabel](int v){
+        opacityLabel->setText(tr("Непрозрачность слоя правок: %1%").arg(v));view_->setEditLayerOpacity(v);
+    });
+    connect(newLayer,&QPushButton::clicked,view_,&SphereView::createLayer);
+    connect(mergeLayer,&QPushButton::clicked,view_,&SphereView::mergeLayers);
+    layersDock->setWidget(layersPanel);
+    addDockWidget(Qt::LeftDockWidgetArea,layersDock);
+    layersDock->setMinimumWidth(190);layersDock->setMaximumWidth(240);
+
     auto *viewMenu = menuBar()->addMenu(tr("&Вид"));
     auto *toggleTools = toolsDock->toggleViewAction();
     toggleTools->setText(tr("Панель инструментов"));
     viewMenu->addAction(toggleTools);
+    auto *toggleLayers=layersDock->toggleViewAction();
+    toggleLayers->setText(tr("Панель слоёв"));
+    viewMenu->addAction(toggleLayers);
 
     const auto addMenuAction = [this](QMenu *menu, const QString &name,
             const QString &hint, const std::function<void()> &callback,
