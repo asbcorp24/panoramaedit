@@ -45,6 +45,8 @@ public:
     void mirrorSelectedLayer(bool horizontal);
     void removeSelectedLayer();
     void restoreSelectedObject();
+    void featherObjectSelection(int radiusPixels);
+    void applySelectionAsLayerMask();
     void extractSelectionToLayer();
     void clearObjectSelection();
     void setObjectTransform(float scale, float rotationDegrees, bool flipH, bool flipV);
@@ -191,7 +193,10 @@ private:
     std::optional<QVector3D> cloneSource_;
     QQuaternion cloneRotation_;
     struct EditState {
-        QImage layer;
+        QImage layer, base;
+        QVector<ExtraLayer> extraLayers;
+        QImage selection;
+        int selectedLayer=-1;
         quint64 revision = 0;
     };
     QVector<EditState> undoStack_;
@@ -202,7 +207,7 @@ private:
     quint64 documentId_ = 0;
     bool strokeHasChanged_ = false;
     bool modified_ = false;
-    struct ExtraLayer { QString name; QImage image; QImage originalImage; bool visible=true; int opacity=100; int offsetX=0,offsetY=0; float scale=1.f,rotation=0.f; bool flipH=false,flipV=false; };
+    struct ExtraLayer { QString name; QImage image; QImage originalImage; QImage mask; bool visible=true; int opacity=100; int offsetX=0,offsetY=0; float scale=1.f,rotation=0.f; bool flipH=false,flipV=false; };
     QVector<ExtraLayer> extraLayers_;
     int selectedExtraLayer_=-1;
     bool baseLayerVisible_ = true, editLayerVisible_ = true;
