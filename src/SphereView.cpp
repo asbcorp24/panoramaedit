@@ -305,8 +305,9 @@ void SphereView::mergeLayers() {
     pushUndo();
     baseImage_=composite_;
     editLayer_.fill(Qt::transparent);
+    extraLayers_.clear();selectedExtraLayer_=-1;
     revision_=nextRevision_++;refreshComposite();
-    emit statusMessage(tr("Слои сведены в фоновый слой."));
+    emit statusMessage(tr("Все слои сведены в фоновый слой."));
 }
 bool SphereView::addImageLayer(const QString &path) {
     QImageReader reader(path);reader.setAutoTransform(true);
