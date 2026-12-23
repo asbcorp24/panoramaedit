@@ -356,7 +356,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *newLayer = new QPushButton(tr("Новый слой"),layersPanel);
     auto *mergeLayer = new QPushButton(tr("Объединить слои"),layersPanel);
     layersLayout->addWidget(newLayer);layersLayout->addWidget(mergeLayer);
-    layersLayout->addStretch(1);
     connect(baseVisible,&QCheckBox::toggled,view_,&SphereView::setBaseLayerVisible);
     connect(editVisible,&QCheckBox::toggled,view_,&SphereView::setEditLayerVisible);
     connect(opacity,&QSlider::valueChanged,this,[this,opacityLabel](int v){
