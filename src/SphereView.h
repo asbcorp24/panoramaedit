@@ -43,6 +43,8 @@ public:
     void selectExtraLayer(int index);
     void moveSelectedLayer(int dxPixels, int dyPixels);
     void mirrorSelectedLayer(bool horizontal);
+    void duplicateSelectedLayer();
+    void setSelectedLayerOpacity(int percent);
     void removeSelectedLayer();
     void restoreSelectedObject();
     void featherObjectSelection(int radiusPixels);
