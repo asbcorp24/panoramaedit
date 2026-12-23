@@ -343,7 +343,7 @@ void SphereView::clearObjectSelection(){objectSelection_={};objectSelecting_=obj
 static QPointF sphereUv(const QVector3D &d){
     const float lon=std::atan2(d.x(),-d.z());
     const float lat=std::asin(std::clamp(d.y(),-1.f,1.f));
-    return QPointF((lon/(2.f*float(M_PI))+0.5f),0.5f-lat/float(M_PI));
+    return QPointF((lon/(2.f*float(3.14159265358979323846))+0.5f),0.5f-lat/float(3.14159265358979323846));
 }
 void SphereView::extractSelectionToLayer(){
     if(composite_.isNull()||objectSelection_.isNull())return;
@@ -861,8 +861,8 @@ void SphereView::paintGL() {
         const int step=std::max(1,objectSelection_.width()/700);
         for(int y=0;y<objectSelection_.height();y+=step){const uchar *row=objectSelection_.constScanLine(y);
             for(int x=0;x<objectSelection_.width();x+=step)if(row[x]){
-                const float lon=(float(x)/objectSelection_.width()-0.5f)*2.f*float(M_PI);
-                const float lat=(0.5f-float(y)/objectSelection_.height())*float(M_PI);
+                const float lon=(float(x)/objectSelection_.width()-0.5f)*2.f*float(3.14159265358979323846);
+                const float lat=(0.5f-float(y)/objectSelection_.height())*float(3.14159265358979323846);
                 QVector3D d(std::cos(lat)*std::sin(lon),std::sin(lat),-std::cos(lat)*std::cos(lon));
                 QMatrix4x4 pr;pr.perspective(fov_,float(width())/std::max(1,height()),0.01f,10.f);QMatrix4x4 vw;vw.rotate(-pitch_,1,0,0);vw.rotate(-yaw_,0,1,0);
                 const QVector4D p=pr*vw*QVector4D(d,1);if(p.w()>0)painter.drawPoint(QPointF((p.x()/p.w()+1)*width()/2,(1-p.y()/p.w())*height()/2));
