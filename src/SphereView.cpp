@@ -276,7 +276,7 @@ bool SphereView::saveImage(const QString &path) {
 void SphereView::pushUndo() {
     if (editLayer_.isNull()) return;
     if (undoStack_.size() >= historyLimit_) undoStack_.removeFirst();
-    undoStack_.push_back({editLayer_, revision_});
+    undoStack_.push_back({editLayer_,baseImage_,extraLayers_,objectSelection_,selectedExtraLayer_,revision_});
     redoStack_.clear();
 }
 void SphereView::setBaseLayerVisible(bool visible) {
@@ -315,7 +315,7 @@ bool SphereView::addImageLayer(const QString &path) {
     if(image.isNull()||baseImage_.isNull())return false;
     image=image.convertToFormat(QImage::Format_RGBA8888).scaled(baseImage_.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
     pushUndo();
-    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,image,true,100});
+    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,image,{},true,100});
     selectedExtraLayer_=extraLayers_.size()-1;
     revision_=nextRevision_++;refreshComposite();
     emit statusMessage(tr("Изображение добавлено отдельным слоем."));
@@ -341,6 +341,19 @@ void SphereView::mirrorSelectedLayer(bool horizontal) {
     auto &layer=extraLayers_[selectedExtraLayer_];if(layer.originalImage.isNull())layer.originalImage=layer.image;
     pushUndo();if(horizontal)layer.flipH=!layer.flipH;else layer.flipV=!layer.flipV;
     setObjectTransform(layer.scale,layer.rotation,layer.flipH,layer.flipV);
+}
+void SphereView::featherObjectSelection(int radiusPixels){
+    if(objectSelection_.isNull()||radiusPixels<=0)return;
+    QImage src=objectSelection_.convertToFormat(QImage::Format_Grayscale8),tmp(src.size(),QImage::Format_Grayscale8),out(src.size(),QImage::Format_Grayscale8);
+    const int w=src.width(),h=src.height(),r=std::clamp(radiusPixels,1,128);
+    for(int y=0;y<h;++y){const uchar *row=src.constScanLine(y);uchar *dst=tmp.scanLine(y);for(int x=0;x<w;++x){int sum=0;for(int k=-r;k<=r;++k)sum+=row[(x+k+w)%w];dst[x]=uchar(sum/(2*r+1));}}
+    for(int y=0;y<h;++y){uchar *dst=out.scanLine(y);for(int x=0;x<w;++x){int sum=0;for(int k=-r;k<=r;++k)sum+=tmp.constScanLine(std::clamp(y+k,0,h-1))[x];dst[x]=uchar(sum/(2*r+1));}}
+    objectSelection_=std::move(out);update();emit statusMessage(tr("Края выделения смягчены."));
+}
+void SphereView::applySelectionAsLayerMask(){
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size()||objectSelection_.isNull())return;
+    pushUndo();extraLayers_[selectedExtraLayer_].mask=objectSelection_;revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Выделение применено как маска слоя."));
 }
 void SphereView::removeSelectedLayer() {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
@@ -372,7 +385,7 @@ void SphereView::refreshComposite() {
     for(const auto &layer:extraLayers_){
         if(!layer.visible||layer.opacity<=0)continue;
         for(int y=0;y<composite_.height();++y){auto *dst=composite_.scanLine(y);const auto *src=layer.image.constScanLine(y);
-            for(int x=0;x<composite_.width();++x){int k=x*4;int fa=src[k+3]*layer.opacity/100;int ba=dst[k+3];int oa=fa+(ba*(255-fa)+127)/255;
+            for(int x=0;x<composite_.width();++x){int k=x*4;int mask=layer.mask.isNull()?255:layer.mask.constScanLine(y)[x];int fa=src[k+3]*layer.opacity/100*mask/255;int ba=dst[k+3];int oa=fa+(ba*(255-fa)+127)/255;
                 for(int ch=0;ch<3;++ch){int premul=src[k+ch]*fa+(dst[k+ch]*ba*(255-fa)+127)/255;dst[k+ch]=oa?uchar(std::clamp((premul+oa/2)/oa,0,255)):0;}dst[k+3]=uchar(oa);}}
     }
     fullTextureDirty_ = true;
@@ -384,9 +397,9 @@ void SphereView::undo() {
     if (!linePoints_.isEmpty()) { linePoints_.removeLast(); update(); return; }
     if (meshCenter_) { resetMesh(); return; }
     if (undoStack_.empty() || editLayer_.isNull()) return;
-    redoStack_.push_back({editLayer_, revision_});
+    redoStack_.push_back({editLayer_,baseImage_,extraLayers_,objectSelection_,selectedExtraLayer_,revision_});
     const auto prior = undoStack_.takeLast();
-    editLayer_ = prior.layer;
+    editLayer_ = prior.layer;baseImage_=prior.base;extraLayers_=prior.extraLayers;objectSelection_=prior.selection;selectedExtraLayer_=prior.selectedLayer;
     revision_ = prior.revision;
     refreshComposite();
 }
@@ -395,7 +408,7 @@ void SphereView::redo() {
     if (redoStack_.empty() || editLayer_.isNull()) return;
     undoStack_.push_back({editLayer_, revision_});
     const auto later = redoStack_.takeLast();
-    editLayer_ = later.layer;
+    editLayer_ = later.layer;baseImage_=later.base;extraLayers_=later.extraLayers;objectSelection_=later.selection;selectedExtraLayer_=later.selectedLayer;
     revision_ = later.revision;
     refreshComposite();
 }
