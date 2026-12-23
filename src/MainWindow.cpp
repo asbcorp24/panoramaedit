@@ -384,6 +384,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *flipV = new QPushButton(tr("Отразить ↕"),layerOps);
     flipRow->addWidget(flipH);flipRow->addWidget(flipV);ops->addLayout(flipRow);
     auto *removeLayer = new QPushButton(tr("Удалить слой"),layerOps);ops->addWidget(removeLayer);
+    auto *selectObject = new QPushButton(tr("Выделить объект кистью"),layerOps);ops->addWidget(selectObject);
+    auto *extractObject = new QPushButton(tr("Вырезать на слой"),layerOps);ops->addWidget(extractObject);
+    auto *clearSelection = new QPushButton(tr("Снять выделение"),layerOps);ops->addWidget(clearSelection);
+    auto *scaleObject = new QDoubleSpinBox(layerOps);scaleObject->setRange(0.1,5.0);scaleObject->setSingleStep(0.1);scaleObject->setValue(1.0);scaleObject->setPrefix(tr("Масштаб "));
+    auto *rotateObject = new QDoubleSpinBox(layerOps);rotateObject->setRange(-180,180);rotateObject->setSingleStep(5);rotateObject->setSuffix(QStringLiteral("°"));rotateObject->setPrefix(tr("Поворот "));
+    ops->addWidget(scaleObject);ops->addWidget(rotateObject);
+    auto *transformObject = new QPushButton(tr("Применить трансформацию"),layerOps);ops->addWidget(transformObject);
+
     layersLayout->addWidget(layerOps);
     auto refreshLayerList=[this,layerList]{
         layerList->clear();
@@ -400,6 +408,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(flipH,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(true);});
     connect(flipV,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(false);});
     connect(removeLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->removeSelectedLayer();refreshLayerList();});
+    connect(selectObject,&QPushButton::clicked,this,[this]{view_->clearObjectSelection();view_->setMode(SphereView::Mode::ObjectSelect);});
+    connect(extractObject,&QPushButton::clicked,this,[this,refreshLayerList]{view_->extractSelectionToLayer();refreshLayerList();});
+    connect(clearSelection,&QPushButton::clicked,view_,&SphereView::clearObjectSelection);
+    connect(transformObject,&QPushButton::clicked,this,[this,scaleObject,rotateObject,flipH,flipV]{
+        view_->setObjectTransform(float(scaleObject->value()),float(rotateObject->value()),false,false);
+    });
+
     auto *viewMenu = menuBar()->addMenu(tr("&Вид"));
     auto *toggleTools = toolsDock->toggleViewAction();
     toggleTools->setText(tr("Панель инструментов"));
