@@ -315,7 +315,7 @@ bool SphereView::addImageLayer(const QString &path) {
     if(image.isNull()||baseImage_.isNull())return false;
     image=image.convertToFormat(QImage::Format_RGBA8888).scaled(baseImage_.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
     pushUndo();
-    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,image,{},true,100});
+    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,image,{},true,true,100});
     selectedExtraLayer_=extraLayers_.size()-1;
     revision_=nextRevision_++;refreshComposite();
     emit statusMessage(tr("Изображение добавлено отдельным слоем."));
@@ -355,6 +355,30 @@ void SphereView::applySelectionAsLayerMask(){
     pushUndo();extraLayers_[selectedExtraLayer_].mask=objectSelection_;revision_=nextRevision_++;refreshComposite();
     emit statusMessage(tr("Выделение применено как маска слоя."));
 }
+void SphereView::setSelectedLayerMaskEnabled(bool enabled){
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    pushUndo();extraLayers_[selectedExtraLayer_].maskEnabled=enabled;revision_=nextRevision_++;refreshComposite();
+}
+void SphereView::moveSelectionToNewLayer(){
+    if(objectSelection_.isNull()||composite_.isNull())return;
+    QImage cut(composite_.size(),QImage::Format_RGBA8888);cut.fill(Qt::transparent);
+    QImage mask=objectSelection_.convertToFormat(QImage::Format_Grayscale8);
+    for(int y=0;y<cut.height();++y){auto *dst=cut.scanLine(y);const auto *src=composite_.constScanLine(y);const auto *mr=mask.constScanLine(y);
+        for(int x=0;x<cut.width();++x){int k=x*4;std::memcpy(dst+k,src+k,4);dst[k+3]=uchar(int(dst[k+3])*mr[x]/255);}}
+    pushUndo();extraLayers_.push_back({tr("Копия выделения %1").arg(extraLayers_.size()+1),cut,cut,{},true,true,100});
+    selectedExtraLayer_=extraLayers_.size()-1;revision_=nextRevision_++;refreshComposite();
+}
+void SphereView::mergeSelectedLayerDown(){
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    pushUndo();const int idx=selectedExtraLayer_;
+    QImage merged=baseImage_.convertToFormat(QImage::Format_RGBA8888);
+    const auto &layer=extraLayers_[idx];
+    for(int y=0;y<merged.height();++y){auto *dst=merged.scanLine(y);const auto *src=layer.image.constScanLine(y);
+        for(int x=0;x<merged.width();++x){int k=x*4;int a=src[k+3]*layer.opacity/100;if(layer.maskEnabled&&!layer.mask.isNull())a=a*layer.mask.constScanLine(y)[x]/255;
+            int ba=dst[k+3],oa=a+(ba*(255-a)+127)/255;
+            for(int ch=0;ch<3;++ch){int p=src[k+ch]*a+dst[k+ch]*ba*(255-a)/255;dst[k+ch]=oa?uchar(std::clamp(p/oa,0,255)):0;}dst[k+3]=uchar(oa);}}
+    baseImage_=std::move(merged);extraLayers_.removeAt(idx);selectedExtraLayer_=-1;revision_=nextRevision_++;refreshComposite();
+}
 void SphereView::removeSelectedLayer() {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
     pushUndo();extraLayers_.removeAt(selectedExtraLayer_);selectedExtraLayer_=-1;revision_=nextRevision_++;refreshComposite();
@@ -385,7 +409,7 @@ void SphereView::refreshComposite() {
     for(const auto &layer:extraLayers_){
         if(!layer.visible||layer.opacity<=0)continue;
         for(int y=0;y<composite_.height();++y){auto *dst=composite_.scanLine(y);const auto *src=layer.image.constScanLine(y);
-            for(int x=0;x<composite_.width();++x){int k=x*4;int mask=layer.mask.isNull()?255:layer.mask.constScanLine(y)[x];int fa=src[k+3]*layer.opacity/100*mask/255;int ba=dst[k+3];int oa=fa+(ba*(255-fa)+127)/255;
+            for(int x=0;x<composite_.width();++x){int k=x*4;int mask=(!layer.maskEnabled||layer.mask.isNull())?255:layer.mask.constScanLine(y)[x];int fa=src[k+3]*layer.opacity/100*mask/255;int ba=dst[k+3];int oa=fa+(ba*(255-fa)+127)/255;
                 for(int ch=0;ch<3;++ch){int premul=src[k+ch]*fa+(dst[k+ch]*ba*(255-fa)+127)/255;dst[k+ch]=oa?uchar(std::clamp((premul+oa/2)/oa,0,255)):0;}dst[k+3]=uchar(oa);}}
     }
     fullTextureDirty_ = true;
