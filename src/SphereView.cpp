@@ -241,7 +241,7 @@ bool SphereView::openImage(const QString &path, QString *error) {
     loaded = std::move(normalized);
     roundCenter_.reset(); roundContour_.clear(); linePoints_.clear();
     resetMesh();
-    extraLayers_.clear(); selectedExtraLayer_=-1;
+    extraLayers_.clear(); selectedExtraLayer_=-1; objectSelection_={}; objectSelecting_=objectDragging_=false;
     baseImage_ = loaded.convertToFormat(QImage::Format_RGBA8888);
     editLayer_ = QImage(baseImage_.size(), QImage::Format_RGBA8888);
     editLayer_.fill(Qt::transparent);
@@ -338,6 +338,35 @@ void SphereView::moveSelectedLayer(int dx,int dy) {
 void SphereView::mirrorSelectedLayer(bool horizontal) {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
     pushUndo();auto &layer=extraLayers_[selectedExtraLayer_];layer.image=layer.image.mirrored(horizontal,!horizontal);revision_=nextRevision_++;refreshComposite();
+}
+void SphereView::clearObjectSelection(){objectSelection_={};objectSelecting_=objectDragging_=false;update();}
+static QPointF sphereUv(const QVector3D &d){
+    const float lon=std::atan2(d.x(),-d.z());
+    const float lat=std::asin(std::clamp(d.y(),-1.f,1.f));
+    return QPointF((lon/(2.f*float(M_PI))+0.5f),0.5f-lat/float(M_PI));
+}
+void SphereView::extractSelectionToLayer(){
+    if(composite_.isNull()||objectSelection_.isNull())return;
+    QImage cut(composite_.size(),QImage::Format_RGBA8888);cut.fill(Qt::transparent);
+    QImage remaining=composite_.convertToFormat(QImage::Format_RGBA8888);
+    for(int y=0;y<cut.height();++y){auto *dst=cut.scanLine(y);auto *src=remaining.scanLine(y);const auto *mask=objectSelection_.constScanLine(y);
+        for(int x=0;x<cut.width();++x){int a=mask[x];if(a==0)continue;int k=x*4;std::memcpy(dst+k,src+k,4);dst[k+3]=uchar((int(dst[k+3])*a+127)/255);src[k+3]=uchar((int(src[k+3])*(255-a)+127)/255);}}
+    pushUndo();
+    baseImage_=remaining;
+    extraLayers_.push_back({tr("Выделенный объект %1").arg(extraLayers_.size()+1),cut,true,100});
+    selectedExtraLayer_=extraLayers_.size()-1;
+    objectSelection_={};objectSelecting_=objectDragging_=false;
+    revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Объект вынесен на отдельный слой. Перетаскивайте его прямо по сфере."));
+}
+void SphereView::setObjectTransform(float scale,float rotationDegrees,bool flipH,bool flipV){
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    auto &layer=extraLayers_[selectedExtraLayer_];
+    const QImage source=layer.image;
+    QImage transformed(source.size(),QImage::Format_RGBA8888);transformed.fill(Qt::transparent);
+    QTransform t;t.translate(source.width()/2.0,source.height()/2.0);t.rotate(rotationDegrees);t.scale(flipH?-scale:scale,flipV?-scale:scale);t.translate(-source.width()/2.0,-source.height()/2.0);
+    QPainter painter(&transformed);painter.setRenderHint(QPainter::SmoothPixmapTransform);painter.setTransform(t);painter.drawImage(0,0,source);painter.end();
+    pushUndo();layer.image=std::move(transformed);revision_=nextRevision_++;refreshComposite();
 }
 void SphereView::removeSelectedLayer() {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
