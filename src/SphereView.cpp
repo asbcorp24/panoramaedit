@@ -406,7 +406,7 @@ void SphereView::undo() {
 void SphereView::redo() {
     resetMesh();
     if (redoStack_.empty() || editLayer_.isNull()) return;
-    undoStack_.push_back({editLayer_, revision_});
+    undoStack_.push_back({editLayer_,baseImage_,extraLayers_,objectSelection_,selectedExtraLayer_,revision_});
     const auto later = redoStack_.takeLast();
     editLayer_ = later.layer;baseImage_=later.base;extraLayers_=later.extraLayers;objectSelection_=later.selection;selectedExtraLayer_=later.selectedLayer;
     revision_ = later.revision;
