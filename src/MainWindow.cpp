@@ -367,6 +367,38 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     addDockWidget(Qt::LeftDockWidgetArea,layersDock);
     layersDock->setMinimumWidth(190);layersDock->setMaximumWidth(240);
 
+    auto *layerOps = new QGroupBox(tr("Дополнительные слои"),layersPanel);
+    auto *ops = new QVBoxLayout(layerOps);
+    auto *layerList = new QListWidget(layerOps);
+    ops->addWidget(layerList);
+    auto *addImageLayer = new QPushButton(tr("Добавить изображение как слой"),layerOps);
+    ops->addWidget(addImageLayer);
+    auto *offsetRow = new QHBoxLayout;
+    auto *offsetX = new QSpinBox(layerOps);offsetX->setRange(-10000,10000);offsetX->setPrefix(tr("X "));
+    auto *offsetY = new QSpinBox(layerOps);offsetY->setRange(-10000,10000);offsetY->setPrefix(tr("Y "));
+    offsetRow->addWidget(offsetX);offsetRow->addWidget(offsetY);ops->addLayout(offsetRow);
+    auto *moveLayer = new QPushButton(tr("Переместить"),layerOps);ops->addWidget(moveLayer);
+    auto *flipRow = new QHBoxLayout;
+    auto *flipH = new QPushButton(tr("Отразить ↔"),layerOps);
+    auto *flipV = new QPushButton(tr("Отразить ↕"),layerOps);
+    flipRow->addWidget(flipH);flipRow->addWidget(flipV);ops->addLayout(flipRow);
+    auto *removeLayer = new QPushButton(tr("Удалить слой"),layerOps);ops->addWidget(removeLayer);
+    layersLayout->addWidget(layerOps);
+    auto refreshLayerList=[this,layerList]{
+        layerList->clear();
+        const auto names=view_->extraLayerNames();
+        for(int i=0;i<names.size();++i)layerList->addItem(names[i]);
+        if(view_->extraLayerCount()>0)layerList->setCurrentRow(view_->extraLayerCount()-1);
+    };
+    connect(addImageLayer,&QPushButton::clicked,this,[this,refreshLayerList]{
+        const QString path=QFileDialog::getOpenFileName(this,tr("Добавить изображение слоем"),{},tr("Изображения (*.png *.jpg *.jpeg *.webp *.tif *.tiff)"));
+        if(!path.isEmpty()){if(!view_->addImageLayer(path))QMessageBox::warning(this,tr("Слои"),tr("Не удалось открыть изображение."));refreshLayerList();}
+    });
+    connect(layerList,&QListWidget::currentRowChanged,view_,&SphereView::selectExtraLayer);
+    connect(moveLayer,&QPushButton::clicked,this,[this,offsetX,offsetY,refreshLayerList]{view_->moveSelectedLayer(offsetX->value(),offsetY->value());});
+    connect(flipH,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(true);});
+    connect(flipV,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(false);});
+    connect(removeLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->removeSelectedLayer();refreshLayerList();});
     auto *viewMenu = menuBar()->addMenu(tr("&Вид"));
     auto *toggleTools = toolsDock->toggleViewAction();
     toggleTools->setText(tr("Панель инструментов"));
