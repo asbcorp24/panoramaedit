@@ -867,6 +867,16 @@ void SphereView::paintGL() {
         auto a=project(linePoints_.front()), b=project(linePoints_.back());
         painter.setPen(QPen(Qt::cyan,2,Qt::DashLine)); if(a&&b)painter.drawLine(*a,*b);
     }
+    if(mode_==Mode::ObjectSelect && selectedExtraLayer_>=0){
+        const auto &layer=extraLayers_[selectedExtraLayer_];QRect bounds;bool found=false;
+        for(int y=0;y<layer.image.height();y+=2){const auto *row=layer.image.constScanLine(y);for(int x=0;x<layer.image.width();x+=2)if(row[x*4+3]>8){if(!found){bounds=QRect(x,y,1,1);found=true;}else bounds|=QRect(x,y,1,1);}}
+        if(found){QPainter painter(this);painter.setRenderHint(QPainter::Antialiasing);painter.setPen(QPen(QColor(40,190,255),1.5,Qt::DashLine));
+            QMatrix4x4 pr;pr.perspective(fov_,float(width())/std::max(1,height()),0.01f,10.f);QMatrix4x4 vw;vw.rotate(-pitch_,1,0,0);vw.rotate(-yaw_,0,1,0);
+            auto project=[&](QPointF uv){float lon=(float(uv.x())/layer.image.width()-0.5f)*2.f*float(3.14159265358979323846);float lat=(0.5f-float(uv.y())/layer.image.height())*float(3.14159265358979323846);QVector3D d(std::cos(lat)*std::sin(lon),std::sin(lat),-std::cos(lat)*std::cos(lon));QVector4D q=pr*vw*QVector4D(d,1);return q.w()>0?QPointF((q.x()/q.w()+1)*width()/2,(1-q.y()/q.w())*height()/2):QPointF(-10000,-10000);};
+            QPointF p[8]={{double(bounds.left()),double(bounds.top())},{double(bounds.center().x()),double(bounds.top())},{double(bounds.right()),double(bounds.top())},{double(bounds.right()),double(bounds.center().y())},{double(bounds.right()),double(bounds.bottom())},{double(bounds.center().x()),double(bounds.bottom())},{double(bounds.left()),double(bounds.bottom())},{double(bounds.left()),double(bounds.center().y())}};
+            QPolygonF poly;for(auto &v:p)poly<<project(v);painter.drawPolygon(poly);painter.setBrush(Qt::white);for(auto &v:poly)painter.drawRect(QRectF(v.x()-4,v.y()-4,8,8));
+        }
+    }
     if(mode_==Mode::ObjectSelect && !objectSelection_.isNull()){
         QPainter painter(this);painter.setPen(QPen(QColor(255,210,40,210),1));
         const int step=std::max(1,objectSelection_.width()/700);
@@ -1000,6 +1010,16 @@ void SphereView::mousePressEvent(QMouseEvent *event) {
     if(levelPreview_ && event->button()==Qt::LeftButton){
         levelDragging_=true;levelAnchor_=cursorDirection_;event->accept();return;
     }
+    if(mode_==Mode::ObjectSelect && selectedExtraLayer_>=0 && event->button()==Qt::LeftButton && hasImage()){
+        auto &layer=extraLayers_[selectedExtraLayer_];
+        QRect bounds;bool found=false;
+        for(int y=0;y<layer.image.height();++y){const auto *row=layer.image.constScanLine(y);for(int x=0;x<layer.image.width();++x)if(row[x*4+3]>8){if(!found){bounds=QRect(x,y,1,1);found=true;}else bounds|=QRect(x,y,1,1);}}
+        if(found){
+            QRectF r(bounds);const QPointF uv=sphereUv(cursorDirection_);const QPointF p(uv.x()*layer.image.width(),uv.y()*layer.image.height());
+            const QPointF pts[8]={{r.left(),r.top()},{r.center().x(),r.top()},{r.right(),r.top()},{r.right(),r.center().y()},{r.right(),r.bottom()},{r.center().x(),r.bottom()},{r.left(),r.bottom()},{r.left(),r.center().y()}};
+            for(int k=0;k<8;++k)if(QLineF(p,pts[k]).length()<std::max(12.0,brushRadius_*layer.image.height()/180.0)){layerTransformDragging_=true;layerTransformHandle_=k;layerTransformStartUv_=p;layerTransformStartRect_=r;event->accept();return;}
+        }
+    }
     if(mode_==Mode::ObjectSelect && event->button()==Qt::LeftButton && hasImage()){
         if(selectedExtraLayer_>=0){objectDragging_=true;objectLastUv_=sphereUv(cursorDirection_);}
         else {objectSelecting_=true;if(objectSelection_.size()!=composite_.size()){objectSelection_=QImage(composite_.size(),QImage::Format_Grayscale8);objectSelection_.fill(0);}
@@ -1099,6 +1119,19 @@ void SphereView::mouseMoveEvent(QMouseEvent *event) {
         levelRotation_=(levelRotation_*delta).normalized();levelAnchor_=next;lastMouse_=event->pos();
         levelRotationChanged();update();event->accept();return;
     }
+    if(layerTransformDragging_ && selectedExtraLayer_>=0 && (event->buttons()&Qt::LeftButton)){
+        const QPointF uv=sphereUv(directionFromScreen(event->position()));
+        const QPointF p(uv.x()*baseImage_.width(),uv.y()*baseImage_.height());
+        QRectF r=layerTransformStartRect_;const QPointF delta=p-layerTransformStartUv_;
+        switch(layerTransformHandle_){
+        case 0:r.setTopLeft(r.topLeft()+delta);break;case 1:r.setTop(r.top()+delta.y());break;case 2:r.setTopRight(r.topRight()+delta);break;
+        case 3:r.setRight(r.right()+delta.x());break;case 4:r.setBottomRight(r.bottomRight()+delta);break;case 5:r.setBottom(r.bottom()+delta.y());break;
+        case 6:r.setBottomLeft(r.bottomLeft()+delta);break;case 7:r.setLeft(r.left()+delta.x());break;}
+        r.setWidth(std::max(4.0,r.width()));r.setHeight(std::max(4.0,r.height()));
+        auto &layer=extraLayers_[selectedExtraLayer_];QImage scaled(baseImage_.size(),QImage::Format_RGBA8888);scaled.fill(Qt::transparent);
+        QPainter painter(&scaled);painter.setRenderHint(QPainter::SmoothPixmapTransform);painter.drawImage(r,layer.originalImage.isNull()?layer.image:layer.originalImage);painter.end();
+        layer.image=std::move(scaled);refreshComposite();event->accept();return;
+    }
     if(mode_==Mode::ObjectSelect && objectDragging_ && selectedExtraLayer_>=0 && (event->buttons()&Qt::LeftButton)){
         const QPointF uv=sphereUv(directionFromScreen(event->position()));
         int dx=int((uv.x()-objectLastUv_.x())*baseImage_.width());
@@ -1144,6 +1177,7 @@ void SphereView::mouseMoveEvent(QMouseEvent *event) {
     event->accept();
 }
 void SphereView::mouseReleaseEvent(QMouseEvent *event) {
+    if(event->button()==Qt::LeftButton&&layerTransformDragging_){layerTransformDragging_=false;layerTransformHandle_=-1;revision_=nextRevision_++;setModified(revision_!=savedRevision_);update();event->accept();return;}
     if(event->button()==Qt::LeftButton&&(objectSelecting_||objectDragging_)){objectSelecting_=objectDragging_=false;event->accept();update();return;}
     if(event->button()==Qt::LeftButton)levelDragging_=false;
     if(event->button()==Qt::LeftButton && sphericalWarpDragging_){
@@ -2522,6 +2556,7 @@ void SphereView::architecturalCorrection(){
         for(int y=0;y<moved.height();++y){int sy=y-layer.offsetY;if(sy<0||sy>=moved.height())continue;const auto *src=transformed.constScanLine(sy);auto *dst=moved.scanLine(y);for(int x=0;x<moved.width();++x){int sx=(x-layer.offsetX)%moved.width();if(sx<0)sx+=moved.width();std::memcpy(dst+x*4,src+sx*4,4);}}transformed=std::move(moved);}
     layer.image=std::move(transformed);revision_=nextRevision_++;refreshComposite();
 }
+void SphereView::setLayerTransformMode(bool enabled){setMode(enabled?Mode::ObjectSelect:Mode::Navigate);update();}
 void SphereView::restoreSelectedObject(){
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
     auto &layer=extraLayers_[selectedExtraLayer_];if(layer.originalImage.isNull())return;
