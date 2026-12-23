@@ -51,6 +51,7 @@ public:
     void moveSelectionToNewLayer();
     void mergeSelectedLayerDown();
     void resetSelectedLayerTransform();
+    void setLayerTransformMode(bool enabled);
     void extractSelectionToLayer();
     void clearObjectSelection();
     void setObjectTransform(float scale, float rotationDegrees, bool flipH, bool flipV);
@@ -226,5 +227,9 @@ private:
     QRectF transformStartBounds_;
     QPolygonF transformStartQuad_;
     QPolygonF selectedLayerQuad_;
+    bool layerTransformDragging_=false;
+    int layerTransformHandle_=-1;
+    QPointF layerTransformStartUv_;
+    QRectF layerTransformStartRect_;
     static constexpr int historyLimit_ = 12;
 };
