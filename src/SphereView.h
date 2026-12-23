@@ -47,6 +47,9 @@ public:
     void restoreSelectedObject();
     void featherObjectSelection(int radiusPixels);
     void applySelectionAsLayerMask();
+    void setSelectedLayerMaskEnabled(bool enabled);
+    void moveSelectionToNewLayer();
+    void mergeSelectedLayerDown();
     void resetSelectedLayerTransform();
     void extractSelectionToLayer();
     void clearObjectSelection();
@@ -208,7 +211,7 @@ private:
     quint64 documentId_ = 0;
     bool strokeHasChanged_ = false;
     bool modified_ = false;
-    struct ExtraLayer { QString name; QImage image; QImage originalImage; QImage mask; bool visible=true; int opacity=100; int offsetX=0,offsetY=0; float scale=1.f,rotation=0.f; bool flipH=false,flipV=false; };
+    struct ExtraLayer { QString name; QImage image; QImage originalImage; QImage mask; bool maskEnabled=true; bool visible=true; int opacity=100; int offsetX=0,offsetY=0; float scale=1.f,rotation=0.f; bool flipH=false,flipV=false; };
     QVector<ExtraLayer> extraLayers_;
     int selectedExtraLayer_=-1;
     bool baseLayerVisible_ = true, editLayerVisible_ = true;
