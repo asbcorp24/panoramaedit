@@ -315,7 +315,7 @@ bool SphereView::addImageLayer(const QString &path) {
     if(image.isNull()||baseImage_.isNull())return false;
     image=image.convertToFormat(QImage::Format_RGBA8888).scaled(baseImage_.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
     pushUndo();
-    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,true,100});
+    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,image,true,100});
     selectedExtraLayer_=extraLayers_.size()-1;
     revision_=nextRevision_++;refreshComposite();
     emit statusMessage(tr("Изображение добавлено отдельным слоем."));
