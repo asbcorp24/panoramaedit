@@ -383,6 +383,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *flipV = new QPushButton(tr("Отразить ↕"),layerOps);
     flipRow->addWidget(flipH);flipRow->addWidget(flipV);ops->addLayout(flipRow);
     auto *removeLayer = new QPushButton(tr("Удалить слой"),layerOps);ops->addWidget(removeLayer);
+    auto *cloneLayer = new QPushButton(tr("Клонировать выбранный слой"),layerOps);ops->addWidget(cloneLayer);
+    auto *opacityLabel = new QLabel(tr("Непрозрачность: 100%"),layerOps);ops->addWidget(opacityLabel);
+    auto *layerOpacity = new QSlider(Qt::Horizontal,layerOps);layerOpacity->setRange(0,100);layerOpacity->setValue(100);ops->addWidget(layerOpacity);
+
     auto *selectObject = new QPushButton(tr("Выделить объект кистью"),layerOps);ops->addWidget(selectObject);
     auto *transformFrame = new QPushButton(tr("Рамка трансформации (8 маркеров)"),layerOps);ops->addWidget(transformFrame);
     auto *aiSelectObject = new QPushButton(tr("Выделить объект ИИ"),layerOps);ops->addWidget(aiSelectObject);
@@ -425,6 +429,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(flipH,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(true);});
     connect(flipV,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(false);});
     connect(removeLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->removeSelectedLayer();refreshLayerList();});
+    connect(cloneLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->duplicateSelectedLayer();refreshLayerList();});
+    connect(layerOpacity,&QSlider::valueChanged,this,[this,opacityLabel](int value){opacityLabel->setText(tr("Непрозрачность: %1%").arg(value));view_->setSelectedLayerOpacity(value);});
+    connect(layerList,&QListWidget::currentRowChanged,this,[this,layerOpacity](int row){
+        Q_UNUSED(row);
+        // The selected layer keeps its current opacity; the slider is adjusted by the user.
+    });
+
     connect(selectObject,&QPushButton::clicked,this,[this]{view_->clearObjectSelection();view_->setMode(SphereView::Mode::ObjectSelect);});
     connect(transformFrame,&QPushButton::clicked,this,[this]{view_->setLayerTransformMode(true);});
     connect(aiSelectObject,&QPushButton::clicked,this,[this]{view_->setMode(SphereView::Mode::SmartSelect);});
