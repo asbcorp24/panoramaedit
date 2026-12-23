@@ -335,12 +335,33 @@ QStringList SphereView::extraLayerNames() const {
 }
 void SphereView::moveSelectedLayer(int dx,int dy) {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
-    auto &layer=extraLayers_[selectedExtraLayer_];if(layer.originalImage.isNull())layer.originalImage=layer.image;
-    if(!objectDragging_)pushUndo();layer.offsetX+=dx;layer.offsetY+=dy;
-    QImage moved(layer.image.size(),QImage::Format_RGBA8888);moved.fill(Qt::transparent);
-    for(int y=0;y<moved.height();++y){int sy=y-layer.offsetY;if(sy<0||sy>=moved.height())continue;const auto *src=layer.originalImage.constScanLine(sy);auto *dst=moved.scanLine(y);
+    auto &layer=extraLayers_[selectedExtraLayer_];
+    if(layer.originalImage.isNull())layer.originalImage=layer.image;
+    if(!objectDragging_)pushUndo();
+    layer.offsetX+=dx;layer.offsetY+=dy;
+    QImage source=layer.originalImage.mirrored(layer.flipH,layer.flipV);
+    QImage transformed(source.size(),QImage::Format_RGBA8888);transformed.fill(Qt::transparent);
+    QTransform tr;tr.translate(source.width()/2.0,source.height()/2.0);tr.rotate(layer.rotation);tr.scale(layer.scale,layer.scale);tr.translate(-source.width()/2.0,-source.height()/2.0);
+    {QPainter p(&transformed);p.setRenderHint(QPainter::SmoothPixmapTransform);p.setTransform(tr);p.drawImage(0,0,source);}
+    QImage moved(transformed.size(),QImage::Format_RGBA8888);moved.fill(Qt::transparent);
+    for(int y=0;y<moved.height();++y){int sy=y-layer.offsetY;if(sy<0||sy>=moved.height())continue;const auto *src=transformed.constScanLine(sy);auto *dst=moved.scanLine(y);
         for(int x=0;x<moved.width();++x){int sx=(x-layer.offsetX)%moved.width();if(sx<0)sx+=moved.width();std::memcpy(dst+x*4,src+sx*4,4);}}
     layer.image=std::move(moved);revision_=nextRevision_++;refreshComposite();
+}
+void SphereView::duplicateSelectedLayer(){
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size()){emit statusMessage(tr("Сначала выберите слой для клонирования."));return;}
+    pushUndo();ExtraLayer clone=extraLayers_[selectedExtraLayer_];
+    clone.name=tr("%1 — копия").arg(clone.name);
+    extraLayers_.insert(selectedExtraLayer_+1,clone);++selectedExtraLayer_;
+    revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Слой клонирован. Копия выбрана."));
+}
+void SphereView::setSelectedLayerOpacity(int percent){
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    percent=std::clamp(percent,0,100);auto &layer=extraLayers_[selectedExtraLayer_];
+    if(layer.opacity==percent)return;
+    pushUndo();layer.opacity=percent;revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Непрозрачность слоя: %1%.").arg(percent));
 }
 void SphereView::mirrorSelectedLayer(bool horizontal) {
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
