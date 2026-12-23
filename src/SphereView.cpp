@@ -24,6 +24,7 @@
 #include <QMouseEvent>
 #include <QImageReader>
 #include <QFile>
+#include <QFileInfo>
 #include <webp/decode.h>
 #include <QEnterEvent>
 #include <QWheelEvent>
@@ -44,6 +45,11 @@ QVector3D sphereDir(float longitude, float latitude) {
     return QVector3D(std::cos(latitude) * std::sin(longitude),
                      std::sin(latitude),
                      -std::cos(latitude) * std::cos(longitude));
+}
+QPointF sphereUv(const QVector3D &d) {
+    const float longitude=std::atan2(d.x(),-d.z());
+    const float latitude=std::asin(std::clamp(d.y(),-1.0f,1.0f));
+    return QPointF(longitude/(2.0f*PI)+0.5f,0.5f-latitude/PI);
 }
 }
 
