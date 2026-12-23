@@ -34,6 +34,11 @@ public:
     void setToolStrength(double value) { toolStrength_ = qBound(0.0, value, 1.0); update(); }
     void undo();
     void redo();
+    void setBaseLayerVisible(bool visible);
+    void setEditLayerVisible(bool visible);
+    void setEditLayerOpacity(int percent);
+    void createLayer();
+    void mergeLayers();
     Mode mode() const { return mode_; }
     quint64 documentId() const { return documentId_; }
     std::optional<SphericalAI::Patch> prepareAiPatch() const;
@@ -185,5 +190,7 @@ private:
     quint64 documentId_ = 0;
     bool strokeHasChanged_ = false;
     bool modified_ = false;
+    bool baseLayerVisible_ = true, editLayerVisible_ = true;
+    int editLayerOpacity_ = 100;
     static constexpr int historyLimit_ = 12;
 };
