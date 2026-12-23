@@ -385,7 +385,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *removeLayer = new QPushButton(tr("Удалить слой"),layerOps);ops->addWidget(removeLayer);
     auto *cloneLayer = new QPushButton(tr("Клонировать выбранный слой"),layerOps);ops->addWidget(cloneLayer);
     auto *opacityLabel = new QLabel(tr("Непрозрачность: 100%"),layerOps);ops->addWidget(opacityLabel);
-    auto *layerOpacity = new QSlider(Qt::Horizontal,layerOps);layerOpacity->setRange(0,100);layerOpacity->setValue(100);ops->addWidget(layerOpacity);
+    auto *layerOpacity = new QSlider(Qt::Horizontal,layerOps);layerOpacity->setRange(0,100);layerOpacity->setValue(100);layerOpacity->setTracking(false);ops->addWidget(layerOpacity);
 
     auto *selectObject = new QPushButton(tr("Выделить объект кистью"),layerOps);ops->addWidget(selectObject);
     auto *transformFrame = new QPushButton(tr("Рамка трансформации (8 маркеров)"),layerOps);ops->addWidget(transformFrame);
