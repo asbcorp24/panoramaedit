@@ -385,6 +385,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     flipRow->addWidget(flipH);flipRow->addWidget(flipV);ops->addLayout(flipRow);
     auto *removeLayer = new QPushButton(tr("Удалить слой"),layerOps);ops->addWidget(removeLayer);
     auto *selectObject = new QPushButton(tr("Выделить объект кистью"),layerOps);ops->addWidget(selectObject);
+    auto *aiSelectObject = new QPushButton(tr("Выделить объект ИИ"),layerOps);ops->addWidget(aiSelectObject);
     auto *extractObject = new QPushButton(tr("Вырезать на слой"),layerOps);ops->addWidget(extractObject);
     auto *clearSelection = new QPushButton(tr("Снять выделение"),layerOps);ops->addWidget(clearSelection);
     auto *scaleObject = new QDoubleSpinBox(layerOps);scaleObject->setRange(0.1,5.0);scaleObject->setSingleStep(0.1);scaleObject->setValue(1.0);scaleObject->setPrefix(tr("Масштаб "));
@@ -409,6 +410,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(flipV,&QPushButton::clicked,this,[this]{view_->mirrorSelectedLayer(false);});
     connect(removeLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->removeSelectedLayer();refreshLayerList();});
     connect(selectObject,&QPushButton::clicked,this,[this]{view_->clearObjectSelection();view_->setMode(SphereView::Mode::ObjectSelect);});
+    connect(aiSelectObject,&QPushButton::clicked,this,[this]{view_->setMode(SphereView::Mode::SmartSelect);});
     connect(extractObject,&QPushButton::clicked,this,[this,refreshLayerList]{view_->extractSelectionToLayer();refreshLayerList();});
     connect(clearSelection,&QPushButton::clicked,view_,&SphereView::clearObjectSelection);
     connect(transformObject,&QPushButton::clicked,this,[this,scaleObject,rotateObject,flipH,flipV]{
