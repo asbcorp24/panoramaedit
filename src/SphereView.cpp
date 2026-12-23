@@ -277,8 +277,58 @@ void SphereView::pushUndo() {
     undoStack_.push_back({editLayer_, revision_});
     redoStack_.clear();
 }
+void SphereView::setBaseLayerVisible(bool visible) {
+    baseLayerVisible_=visible;
+    refreshComposite();
+}
+void SphereView::setEditLayerVisible(bool visible) {
+    editLayerVisible_=visible;
+    refreshComposite();
+}
+void SphereView::setEditLayerOpacity(int percent) {
+    editLayerOpacity_=std::clamp(percent,0,100);
+    refreshComposite();
+}
+void SphereView::createLayer() {
+    if(baseImage_.isNull())return;
+    pushUndo();
+    baseImage_=composite_;
+    editLayer_.fill(Qt::transparent);
+    baseLayerVisible_=true;editLayerVisible_=true;editLayerOpacity_=100;
+    revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Создан новый прозрачный слой."));
+}
+void SphereView::mergeLayers() {
+    if(baseImage_.isNull())return;
+    pushUndo();
+    baseImage_=composite_;
+    editLayer_.fill(Qt::transparent);
+    revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Слои сведены в фоновый слой."));
+}
 void SphereView::refreshComposite() {
-    SphericalRaster::recompose(composite_, baseImage_, editLayer_);
+    if(baseLayerVisible_ && editLayerVisible_ && editLayerOpacity_==100) {
+        SphericalRaster::recompose(composite_, baseImage_, editLayer_);
+    } else {
+        composite_=QImage(baseImage_.size(),QImage::Format_RGBA8888);
+        composite_.fill(Qt::transparent);
+        for(int y=0;y<composite_.height();++y){
+            auto *dst=composite_.scanLine(y);
+            const auto *base=baseImage_.constScanLine(y);
+            const auto *layer=editLayer_.constScanLine(y);
+            for(int x=0;x<composite_.width();++x){
+                const int k=x*4;
+                int ba=baseLayerVisible_?base[k+3]:0;
+                int fa=editLayerVisible_?layer[k+3]*editLayerOpacity_/100:0;
+                int oa=fa+(ba*(255-fa)+127)/255;
+                for(int c=0;c<3;++c){
+                    int premul=layer[k+c]*fa+(base[k+c]*ba*(255-fa)+127)/255;
+                    dst[k+c]=oa?uchar(std::clamp((premul+oa/2)/oa,0,255)):0;
+                }
+                dst[k+3]=uchar(oa);
+            }
+        }
+    }
     fullTextureDirty_ = true;
     partialTextureDirty_ = {};
     setModified(revision_ != savedRevision_);
