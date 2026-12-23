@@ -31,6 +31,7 @@
 #include <QMatrix4x4>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 #include <vector>
 #include <QPainter>
 #include <QLineF>
@@ -240,6 +241,7 @@ bool SphereView::openImage(const QString &path, QString *error) {
     loaded = std::move(normalized);
     roundCenter_.reset(); roundContour_.clear(); linePoints_.clear();
     resetMesh();
+    extraLayers_.clear(); selectedExtraLayer_=-1;
     baseImage_ = loaded.convertToFormat(QImage::Format_RGBA8888);
     editLayer_ = QImage(baseImage_.size(), QImage::Format_RGBA8888);
     editLayer_.fill(Qt::transparent);
@@ -306,6 +308,40 @@ void SphereView::mergeLayers() {
     revision_=nextRevision_++;refreshComposite();
     emit statusMessage(tr("Слои сведены в фоновый слой."));
 }
+bool SphereView::addImageLayer(const QString &path) {
+    QImageReader reader(path);reader.setAutoTransform(true);
+    QImage image=reader.read();
+    if(image.isNull()||baseImage_.isNull())return false;
+    image=image.convertToFormat(QImage::Format_RGBA8888).scaled(baseImage_.size(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+    pushUndo();
+    extraLayers_.push_back({QFileInfo(path).completeBaseName(),image,true,100});
+    selectedExtraLayer_=extraLayers_.size()-1;
+    revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Изображение добавлено отдельным слоем."));
+    return true;
+}
+void SphereView::selectExtraLayer(int index) {
+    selectedExtraLayer_=(index>=0&&index<extraLayers_.size())?index:-1;
+}
+QStringList SphereView::extraLayerNames() const {
+    QStringList names;for(const auto &layer:extraLayers_)names<<layer.name;return names;
+}
+void SphereView::moveSelectedLayer(int dx,int dy) {
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    pushUndo();auto &layer=extraLayers_[selectedExtraLayer_];QImage moved(layer.image.size(),QImage::Format_RGBA8888);moved.fill(Qt::transparent);
+    const int w=moved.width(),h=moved.height();
+    for(int y=0;y<h;++y){int sy=y-dy;if(sy<0||sy>=h)continue;const auto *src=layer.image.constScanLine(sy);auto *dst=moved.scanLine(y);
+        for(int x=0;x<w;++x){int sx=(x-dx)%w;if(sx<0)sx+=w;std::memcpy(dst+x*4,src+sx*4,4);}}
+    layer.image=std::move(moved);revision_=nextRevision_++;refreshComposite();
+}
+void SphereView::mirrorSelectedLayer(bool horizontal) {
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    pushUndo();auto &layer=extraLayers_[selectedExtraLayer_];layer.image=layer.image.mirrored(horizontal,!horizontal);revision_=nextRevision_++;refreshComposite();
+}
+void SphereView::removeSelectedLayer() {
+    if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
+    pushUndo();extraLayers_.removeAt(selectedExtraLayer_);selectedExtraLayer_=-1;revision_=nextRevision_++;refreshComposite();
+}
 void SphereView::refreshComposite() {
     if(baseLayerVisible_ && editLayerVisible_ && editLayerOpacity_==100) {
         SphericalRaster::recompose(composite_, baseImage_, editLayer_);
@@ -328,6 +364,12 @@ void SphereView::refreshComposite() {
                 dst[k+3]=uchar(oa);
             }
         }
+    }
+    for(const auto &layer:extraLayers_){
+        if(!layer.visible||layer.opacity<=0)continue;
+        for(int y=0;y<composite_.height();++y){auto *dst=composite_.scanLine(y);const auto *src=layer.image.constScanLine(y);
+            for(int x=0;x<composite_.width();++x){int k=x*4;int fa=src[k+3]*layer.opacity/100;int ba=dst[k+3];int oa=fa+(ba*(255-fa)+127)/255;
+                for(int ch=0;ch<3;++ch){int premul=src[k+ch]*fa+(dst[k+ch]*ba*(255-fa)+127)/255;dst[k+ch]=oa?uchar(std::clamp((premul+oa/2)/oa,0,255)):0;}dst[k+3]=uchar(oa);}}
     }
     fullTextureDirty_ = true;
     partialTextureDirty_ = {};
