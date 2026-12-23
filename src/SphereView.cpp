@@ -298,13 +298,13 @@ void SphereView::setEditLayerOpacity(int percent) {
     refreshComposite();
 }
 void SphereView::createLayer() {
-    if(baseImage_.isNull())return;
+    if(baseImage_.isNull()) { emit statusMessage(tr("Сначала откройте панораму.")); return; }
     pushUndo();
-    baseImage_=composite_;
-    editLayer_.fill(Qt::transparent);
-    baseLayerVisible_=true;editLayerVisible_=true;editLayerOpacity_=100;
+    QImage blank(baseImage_.size(),QImage::Format_RGBA8888);blank.fill(Qt::transparent);
+    extraLayers_.push_back({tr("Слой %1").arg(extraLayers_.size()+1),blank,blank,{},true,true,100});
+    selectedExtraLayer_=extraLayers_.size()-1;
     revision_=nextRevision_++;refreshComposite();
-    emit statusMessage(tr("Создан новый прозрачный слой."));
+    emit statusMessage(tr("Создан прозрачный слой %1.").arg(extraLayers_.size()));
 }
 void SphereView::mergeLayers() {
     if(baseImage_.isNull())return;
@@ -366,30 +366,37 @@ void SphereView::setSelectedLayerMaskEnabled(bool enabled){
     pushUndo();extraLayers_[selectedExtraLayer_].maskEnabled=enabled;revision_=nextRevision_++;refreshComposite();
 }
 void SphereView::extractSelectionToLayer(){
-    if(objectSelection_.isNull()||composite_.isNull()||composite_.size().isEmpty())return;
+    if(objectSelection_.isNull()||composite_.isNull()){
+        emit statusMessage(tr("Сначала выделите объект кистью или инструментом ИИ."));return;
+    }
     const QImage mask=objectSelection_.convertToFormat(QImage::Format_Grayscale8);
-    QImage cut(composite_.size(),QImage::Format_RGBA8888);cut.fill(Qt::transparent);
-    QImage flattened=composite_.convertToFormat(QImage::Format_RGBA8888);
+    bool any=false;
+    for(int y=0;y<mask.height()&&!any;++y){const uchar *row=mask.constScanLine(y);for(int x=0;x<mask.width();++x)if(row[x]>0){any=true;break;}}
+    if(!any){emit statusMessage(tr("Выделение пустое. Проведите кистью по объекту и повторите."));return;}
+    pushUndo();
+    const QImage flattened=composite_.convertToFormat(QImage::Format_RGBA8888);
+    QImage cut(flattened.size(),QImage::Format_RGBA8888);cut.fill(Qt::transparent);
+    QImage background=flattened.copy();
     for(int y=0;y<flattened.height();++y){
-        auto *baseRow=flattened.scanLine(y);const auto *maskRow=mask.constScanLine(y);
-        auto *cutRow=cut.scanLine(y);const auto *srcRow=composite_.constScanLine(y);
+        auto *bg=background.scanLine(y);auto *dst=cut.scanLine(y);
+        const auto *src=flattened.constScanLine(y);const auto *mr=mask.constScanLine(y);
         for(int x=0;x<flattened.width();++x){
-            const int k=x*4;const int alpha=maskRow[x];
-            if(alpha==0)continue;
-            std::memcpy(cutRow+k,srcRow+k,4);
-            cutRow[k+3]=uchar(int(cutRow[k+3])*alpha/255);
-            baseRow[k+3]=uchar(int(baseRow[k+3])*(255-alpha)/255);
+            const int k=x*4;const int alpha=mr[x];if(!alpha)continue;
+            std::memcpy(dst+k,src+k,4);
+            dst[k+3]=uchar(int(dst[k+3])*alpha/255);
+            bg[k+3]=uchar(int(bg[k+3])*(255-alpha)/255);
         }
     }
-    pushUndo();
-    baseImage_=std::move(flattened);
+    // Composite existing content into the base before replacing the selected
+    // pixels, so existing layers remain visually intact rather than vanishing.
+    baseImage_=std::move(background);
     editLayer_=QImage(baseImage_.size(),QImage::Format_RGBA8888);editLayer_.fill(Qt::transparent);
     extraLayers_.clear();
-    extraLayers_.push_back({tr("Выделенный объект %1").arg(extraLayers_.size()+1),cut,cut,{},true,true,100});
-    selectedExtraLayer_=0;
-    objectSelection_={};
+    extraLayers_.push_back({tr("Вырезанный объект %1").arg(extraLayers_.size()+1),cut,cut,{},true,true,100});
+    selectedExtraLayer_=extraLayers_.size()-1;
+    objectSelection_={};objectSelecting_=false;
     revision_=nextRevision_++;refreshComposite();
-    emit statusMessage(tr("Объект извлечён на отдельный слой."));
+    emit statusMessage(tr("Объект вырезан на отдельный слой."));
 }
 void SphereView::clearObjectSelection(){
     if(objectSelection_.isNull())return;
