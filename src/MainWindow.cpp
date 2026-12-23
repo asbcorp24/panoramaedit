@@ -399,6 +399,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     ops->addWidget(featherRadius);
     auto *featherSelection=new QPushButton(tr("Смягчить края выделения"),layerOps);ops->addWidget(featherSelection);
     auto *applyMask=new QPushButton(tr("Применить выделение как маску"),layerOps);ops->addWidget(applyMask);
+    auto *maskToggle=new QCheckBox(tr("Использовать маску слоя"),layerOps);maskToggle->setChecked(true);ops->addWidget(maskToggle);
+    auto *copySelectionLayer=new QPushButton(tr("Копировать выделение на новый слой"),layerOps);ops->addWidget(copySelectionLayer);
+    auto *mergeDown=new QPushButton(tr("Свести выбранный слой с фоном"),layerOps);ops->addWidget(mergeDown);
+    auto *meshEdit=new QPushButton(tr("Деформация сеткой на сфере"),layerOps);ops->addWidget(meshEdit);
+    auto *meshApply=new QPushButton(tr("Применить деформацию"),layerOps);ops->addWidget(meshApply);
+    auto *meshReset=new QPushButton(tr("Сбросить сетку"),layerOps);ops->addWidget(meshReset);
+
 
 
     layersLayout->addWidget(layerOps);
@@ -427,6 +434,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     connect(restoreObject,&QPushButton::clicked,view_,&SphereView::restoreSelectedObject);
     connect(featherSelection,&QPushButton::clicked,this,[this,featherRadius]{view_->featherObjectSelection(featherRadius->value());});
     connect(applyMask,&QPushButton::clicked,view_,&SphereView::applySelectionAsLayerMask);
+    connect(maskToggle,&QCheckBox::toggled,view_,&SphereView::setSelectedLayerMaskEnabled);
+    connect(copySelectionLayer,&QPushButton::clicked,this,[this,refreshLayerList]{view_->moveSelectionToNewLayer();refreshLayerList();});
+    connect(mergeDown,&QPushButton::clicked,this,[this,refreshLayerList]{view_->mergeSelectedLayerDown();refreshLayerList();});
+    connect(meshEdit,&QPushButton::clicked,this,[this]{view_->setMode(SphereView::Mode::MeshWarp);});
+    connect(meshApply,&QPushButton::clicked,view_,&SphereView::applyMesh);
+    connect(meshReset,&QPushButton::clicked,view_,&SphereView::resetMesh);
+
 
     auto *viewMenu = menuBar()->addMenu(tr("&Вид"));
     auto *toggleTools = toolsDock->toggleViewAction();
