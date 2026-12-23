@@ -3,6 +3,20 @@
 #include "AiEngine.h"
 #include "ToolIcons.h"
 #include <QAction>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QEventLoop>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QTemporaryFile>
+#include <QInputDialog>
+#include <QUrl>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QActionGroup>
 #include <QCloseEvent>
 #include <QColorDialog>
@@ -46,6 +60,70 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *open = file->addAction(tr("&Открыть панораму..."));
     open->setShortcut(QKeySequence::Open);
     connect(open, &QAction::triggered, this, &MainWindow::openFile);
+    file->addAction(tr("Открыть с сайта MiniVR..."), this, [this] {
+        if(aiWatcher_ || !confirmDiscard()) return;
+        const QUrl api(QStringLiteral("https://vr.specdpo.ru/api/mobile.php"));
+        QNetworkAccessManager network;
+        auto download=[&](const QUrl &url,qint64 limit)->QByteArray {
+            if(url.scheme()!=QStringLiteral("https"))return {};
+            QNetworkRequest request(url);
+            request.setTransferTimeout(60000);
+            request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,QNetworkRequest::NoLessSafeRedirectPolicy);
+            auto *reply=network.get(request);
+            QProgressDialog progress(tr("Загрузка с сайта MiniVR..."),tr("Отмена"),0,0,this);
+            progress.setWindowModality(Qt::ApplicationModal);
+            QEventLoop loop;QByteArray data;
+            connect(&progress,&QProgressDialog::canceled,reply,&QNetworkReply::abort);
+            connect(reply,&QNetworkReply::readyRead,&loop,[&]{
+                data+=reply->readAll();if(data.size()>limit)reply->abort();
+            });
+            connect(reply,&QNetworkReply::downloadProgress,&progress,[&](qint64 received,qint64 total){
+                if(total>0){progress.setRange(0,1000);progress.setValue(int(1000.0*received/total));}
+            });
+            connect(reply,&QNetworkReply::finished,&loop,&QEventLoop::quit);
+            if(!reply->isFinished())loop.exec();
+            data+=reply->readAll();
+            const bool ok=reply->error()==QNetworkReply::NoError && data.size()<=limit;
+            reply->deleteLater();return ok?data:QByteArray();
+        };
+        const auto catalog=QJsonDocument::fromJson(download(api,16*1024*1024)).object().value("panoramas").toArray();
+        if(catalog.isEmpty()){QMessageBox::warning(this,tr("MiniVR"),tr("Не удалось загрузить каталог или он пуст."));return;}
+        QDialog chooser(this);chooser.setWindowTitle(tr("Панорамы MiniVR"));chooser.resize(600,520);
+        auto *layout=new QVBoxLayout(&chooser);
+        auto *search=new QLineEdit(&chooser);search->setPlaceholderText(tr("Поиск по названию"));layout->addWidget(search);
+        auto *list=new QListWidget(&chooser);layout->addWidget(list);
+        for(const auto &value:catalog){
+            const auto obj=value.toObject();const QString id=obj.value("id").toVariant().toString();
+            if(id.isEmpty())continue;
+            auto *item=new QListWidgetItem(obj.value("title").toString()+QStringLiteral(" [")+id+QStringLiteral("]"),list);
+            item->setData(Qt::UserRole,id);item->setData(Qt::UserRole+1,obj.value("title").toString());
+        }
+        connect(search,&QLineEdit::textChanged,&chooser,[=](const QString &query){
+            for(int i=0;i<list->count();++i)list->item(i)->setHidden(!list->item(i)->text().contains(query,Qt::CaseInsensitive));
+        });
+        auto *buttons=new QDialogButtonBox(QDialogButtonBox::Open|QDialogButtonBox::Cancel,&chooser);layout->addWidget(buttons);
+        connect(buttons,&QDialogButtonBox::accepted,&chooser,[&]{if(list->currentItem()&&!list->currentItem()->isHidden())chooser.accept();});
+        connect(buttons,&QDialogButtonBox::rejected,&chooser,&QDialog::reject);
+        connect(list,&QListWidget::itemDoubleClicked,&chooser,[&](QListWidgetItem*){chooser.accept();});
+        if(chooser.exec()!=QDialog::Accepted||!list->currentItem())return;
+        const QString id=list->currentItem()->data(Qt::UserRole).toString();
+        const QString title=list->currentItem()->data(Qt::UserRole+1).toString();
+        QUrl detail=api;detail.setQuery(QStringLiteral("action=panorama&id=")+id);
+        const auto obj=QJsonDocument::fromJson(download(detail,4*1024*1024)).object().value("panorama").toObject();
+        const QString image=obj.value("image").toString();
+        if(image.isEmpty()){QMessageBox::warning(this,tr("MiniVR"),tr("Оригинал панорамы недоступен."));return;}
+        const QByteArray bytes=download(api.resolved(QUrl(image)),512LL*1024*1024);
+        QTemporaryFile temp;
+        if(bytes.isEmpty()||!temp.open()||temp.write(bytes)!=bytes.size()||!temp.flush()){
+            QMessageBox::warning(this,tr("MiniVR"),tr("Не удалось скачать оригинал панорамы."));return;
+        }
+        QString error;
+        if(!view_->openImage(temp.fileName(),&error)){
+            if(!error.isEmpty())QMessageBox::warning(this,tr("MiniVR"),error);return;
+        }
+        filePath_=QStringLiteral("minivr-")+id+QStringLiteral(".png");
+        setWindowTitle(QStringLiteral("PanoramaEdit — ")+title+QStringLiteral("[*]"));
+    });
     auto *save = file->addAction(tr("Сохранить &как..."));
     save->setShortcut(QKeySequence("Ctrl+Shift+S"));
     connect(save, &QAction::triggered, this, [this] { saveFile(); });
