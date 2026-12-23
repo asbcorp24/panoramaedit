@@ -395,6 +395,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
     auto *flipHorizontalCheck=new QCheckBox(tr("Зеркально по горизонтали"),layerOps);ops->addWidget(flipHorizontalCheck);
     auto *flipVerticalCheck=new QCheckBox(tr("Зеркально по вертикали"),layerOps);ops->addWidget(flipVerticalCheck);
     auto *restoreObject=new QPushButton(tr("Вернуть исходное положение"),layerOps);ops->addWidget(restoreObject);
+    auto *featherRadius=new QSpinBox(layerOps);featherRadius->setRange(1,128);featherRadius->setValue(8);featherRadius->setPrefix(tr("Растушёвка "));
+    ops->addWidget(featherRadius);
+    auto *featherSelection=new QPushButton(tr("Смягчить края выделения"),layerOps);ops->addWidget(featherSelection);
+    auto *applyMask=new QPushButton(tr("Применить выделение как маску"),layerOps);ops->addWidget(applyMask);
+
 
     layersLayout->addWidget(layerOps);
     auto refreshLayerList=[this,layerList]{
@@ -420,6 +425,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent) {
         view_->setObjectTransform(float(scaleObject->value()),float(rotateObject->value()),flipHorizontalCheck->isChecked(),flipVerticalCheck->isChecked());
     });
     connect(restoreObject,&QPushButton::clicked,view_,&SphereView::restoreSelectedObject);
+    connect(featherSelection,&QPushButton::clicked,this,[this,featherRadius]{view_->featherObjectSelection(featherRadius->value());});
+    connect(applyMask,&QPushButton::clicked,view_,&SphereView::applySelectionAsLayerMask);
 
     auto *viewMenu = menuBar()->addMenu(tr("&Вид"));
     auto *toggleTools = toolsDock->toggleViewAction();
