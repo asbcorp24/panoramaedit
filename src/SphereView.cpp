@@ -365,6 +365,37 @@ void SphereView::setSelectedLayerMaskEnabled(bool enabled){
     if(selectedExtraLayer_<0||selectedExtraLayer_>=extraLayers_.size())return;
     pushUndo();extraLayers_[selectedExtraLayer_].maskEnabled=enabled;revision_=nextRevision_++;refreshComposite();
 }
+void SphereView::extractSelectionToLayer(){
+    if(objectSelection_.isNull()||composite_.isNull()||composite_.size().isEmpty())return;
+    const QImage mask=objectSelection_.convertToFormat(QImage::Format_Grayscale8);
+    QImage cut(composite_.size(),QImage::Format_RGBA8888);cut.fill(Qt::transparent);
+    QImage flattened=composite_.convertToFormat(QImage::Format_RGBA8888);
+    for(int y=0;y<flattened.height();++y){
+        auto *baseRow=flattened.scanLine(y);const auto *maskRow=mask.constScanLine(y);
+        auto *cutRow=cut.scanLine(y);const auto *srcRow=composite_.constScanLine(y);
+        for(int x=0;x<flattened.width();++x){
+            const int k=x*4;const int alpha=maskRow[x];
+            if(alpha==0)continue;
+            std::memcpy(cutRow+k,srcRow+k,4);
+            cutRow[k+3]=uchar(int(cutRow[k+3])*alpha/255);
+            baseRow[k+3]=uchar(int(baseRow[k+3])*(255-alpha)/255);
+        }
+    }
+    pushUndo();
+    baseImage_=std::move(flattened);
+    editLayer_=QImage(baseImage_.size(),QImage::Format_RGBA8888);editLayer_.fill(Qt::transparent);
+    extraLayers_.clear();
+    extraLayers_.push_back({tr("Выделенный объект %1").arg(extraLayers_.size()+1),cut,cut,{},true,true,100});
+    selectedExtraLayer_=0;
+    objectSelection_={};
+    revision_=nextRevision_++;refreshComposite();
+    emit statusMessage(tr("Объект извлечён на отдельный слой."));
+}
+void SphereView::clearObjectSelection(){
+    if(objectSelection_.isNull())return;
+    objectSelection_={};objectSelecting_=false;update();
+    emit statusMessage(tr("Выделение снято."));
+}
 void SphereView::moveSelectionToNewLayer(){
     if(objectSelection_.isNull()||composite_.isNull())return;
     QImage cut(composite_.size(),QImage::Format_RGBA8888);cut.fill(Qt::transparent);
